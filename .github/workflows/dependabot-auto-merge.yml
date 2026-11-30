@@ -28,6 +28,8 @@ on:
 
 permissions:
   contents: read
+  # dependabot/fetch-metadata lists the PR's commits to verify the author
+  pull-requests: read
 
 jobs:
   auto-merge:
