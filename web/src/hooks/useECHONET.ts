@@ -94,8 +94,8 @@ function echonetReducer(state: ECHONETState, action: ECHONETAction): ECHONETStat
 
     case 'DELETE_DEVICE': {
       const deviceKey = `${action.payload.ip} ${action.payload.eoj}`;
-      const { [deviceKey]: _removed, ...remainingDevices } = state.devices;
-      void _removed; // Explicitly void the unused variable
+      const remainingDevices = { ...state.devices };
+      delete remainingDevices[deviceKey];
       return {
         ...state,
         devices: remainingDevices,
