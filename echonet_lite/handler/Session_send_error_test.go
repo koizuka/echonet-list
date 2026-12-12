@@ -150,3 +150,50 @@ func TestSession_GetPropertiesBroadcast_SendErrorsLeadToTimeout(t *testing.T) {
 		}
 	}
 }
+
+// タイムアウトが確定したあとに、受信側（MainLoop）が先に取り出していた古いコールバックが
+// 呼ばれても、応答として処理しない（タイムアウトと応答はどちらか一方だけ）
+func TestSession_StartGetPropertiesWithRetry_LateResponseAfterTimeoutIgnored(t *testing.T) {
+	s, f := newRetryTestSession(t, -1)
+	s.RetryInterval = 10 * time.Millisecond
+	s.MaxRetries = 3
+	timeoutCh := make(chan SessionTimeoutEvent, 10)
+	s.TimeoutCh = timeoutCh
+
+	called := make(chan struct{}, 1)
+	if err := s.StartGetPropertiesWithRetry(context.Background(), retryTestDevice, []echonet_lite.EPCType{0x80},
+		func(echonet_lite.IPAndEOJ, bool, echonet_lite.Properties, []echonet_lite.EPCType) (CallbackCompleteStatus, error) {
+			called <- struct{}{}
+			return CallbackFinished, nil
+		}); err != nil {
+		t.Fatal(err)
+	}
+
+	// MainLoop がディスパッチテーブルから取り出した状態を再現する
+	waitUntil(t, func() bool { return len(f.sends()) >= 1 })
+	s.mu.RLock()
+	var snapshot Entry
+	for _, e := range s.dispatchTable {
+		snapshot = e
+	}
+	s.mu.RUnlock()
+	if snapshot.Callback == nil {
+		t.Fatal("callback should be registered")
+	}
+
+	expectTimeoutEvent(t, timeoutCh)
+
+	// 遅れて届いた応答
+	late := &echonet_lite.ECHONETLiteMessage{
+		SEOJ:       retryTestDevice.EOJ,
+		ESV:        echonet_lite.ESVGet_Res,
+		Properties: echonet_lite.Properties{{EPC: 0x80, EDT: []byte{0x30}}},
+	}
+	_, _ = snapshot.Callback(retryTestDevice.IP, late)
+
+	select {
+	case <-called:
+		t.Error("callback must not run after the request has timed out")
+	case <-time.After(50 * time.Millisecond):
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -559,7 +560,15 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 
 	ctx, cancel := context.WithCancel(ctx1)
 
+	// 応答とタイムアウトは、先に起きたほうだけを結果にする。
+	// 受信側（MainLoop）はコールバックをテーブルから取り出してから呼ぶので、
+	// 登録を解除しただけでは、タイムアウト確定後に古いコールバックが呼ばれることがある
+	var settled atomic.Bool
+
 	msg, key := s.prepareStartGetProperties(device, EPCs, func(device echonet_lite.IPAndEOJ, success bool, properties echonet_lite.Properties, FailedEPCs []echonet_lite.EPCType) (CallbackCompleteStatus, error) {
+		if !settled.CompareAndSwap(false, true) {
+			return CallbackFinished, nil // すでにタイムアウトで確定している
+		}
 		cancel()
 		_, err := callback(device, success, properties, FailedEPCs)
 		return CallbackFinished, err
@@ -596,7 +605,9 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 				if retryCount >= s.MaxRetries {
 					// 最大再送回数に達した場合
 					s.UnregisterCallback(key)
-					_ = s.notifyDeviceTimeout(device, 0)
+					if settled.CompareAndSwap(false, true) {
+						_ = s.notifyDeviceTimeout(device, 0)
+					}
 					return
 				}
 
