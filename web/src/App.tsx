@@ -349,6 +349,8 @@ function App() {
     } catch (error) {
       console.error('Failed to change property:', error);
       createErrorNotification('property_change', error, { target, epc, value });
+      // 呼び出し元（スイッチ等）が表示を元に戻して失敗を示せるよう、もう一度投げる
+      throw error;
     }
   };
 

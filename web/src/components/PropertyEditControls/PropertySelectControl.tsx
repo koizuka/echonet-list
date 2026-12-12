@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/select';
 import { getCurrentLocale } from '@/libs/languageHelper';
 import type { AliasTranslations } from '@/hooks/types';
+import { PropertyChangeStatus } from './PropertyChangeStatus';
 
 const messages = {
   en: { placeholder: 'Select...' },
@@ -20,6 +21,12 @@ interface PropertySelectControlProps {
   onChange: (value: string) => void;
   disabled: boolean;
   testId?: string;
+  /** 送信中（確定待ち）。操作をロックしてスピナーを出す */
+  pending?: boolean;
+  /** 送信中のまま時間がかかっている */
+  slow?: boolean;
+  /** 失敗したときのメッセージ */
+  error?: string | null;
 }
 
 export function PropertySelectControl({ 
@@ -28,7 +35,10 @@ export function PropertySelectControl({
   aliasTranslations,
   onChange, 
   disabled, 
-  testId 
+  testId,
+  pending = false,
+  slow = false,
+  error = null,
 }: PropertySelectControlProps) {
   const currentLang = getCurrentLocale();
   
@@ -46,10 +56,11 @@ export function PropertySelectControl({
   };
   
   return (
+    <div className="inline-flex items-center gap-1.5">
     <Select
       value={value || ''}
       onValueChange={onChange}
-      disabled={disabled}
+      disabled={disabled || pending}
     >
       <SelectTrigger className="h-7 w-[120px]" data-testid={testId}>
         {/* Radix renders `placeholder` (not children) while the value is empty */}
@@ -65,5 +76,7 @@ export function PropertySelectControl({
         ))}
       </SelectContent>
     </Select>
+    <PropertyChangeStatus pending={pending} slow={slow} error={error} testId={testId} />
+    </div>
   );
 }

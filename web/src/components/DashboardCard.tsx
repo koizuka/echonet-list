@@ -9,6 +9,7 @@ import { deviceHasAlias } from '@/libs/deviceIdHelper';
 import { cn } from '@/libs/utils';
 import type { Device, PropertyDescriptionData, DeviceAlias, PropertyValue } from '@/hooks/types';
 import { getCurrentLocale } from '@/libs/languageHelper';
+import { usePendingPropertyChange } from '@/hooks/usePendingPropertyChange';
 
 const messages = {
   en: { expand: 'expand', collapse: 'collapse', status: 'Status', noStatus: 'No status data' },
@@ -77,13 +78,11 @@ export function DashboardCard({
   const isOperational = operationStatus?.string === 'on';
   const isOffline = device.isOffline || false;
 
-  const handlePowerChange = async (value: string) => {
-    try {
-      await onPropertyChange(`${device.ip} ${device.eoj}`, '80', { string: value });
-    } catch (error) {
-      console.error('Failed to change power state:', error);
-    }
-  };
+  // 押した瞬間にスイッチを切り替え、確定までロックする
+  const powerChange = usePendingPropertyChange(
+    operationStatus?.string,
+    (value) => onPropertyChange(`${device.ip} ${device.eoj}`, '80', { string: value }),
+  );
 
   return (
     <Card
@@ -131,9 +130,12 @@ export function DashboardCard({
 
         {isOperationSettable && operationStatus && (
           <PropertySwitchControl
-            value={operationStatus.string || 'off'}
-            onChange={handlePowerChange}
+            value={powerChange.displayValue || 'off'}
+            onChange={powerChange.change}
             disabled={!isConnected || isOffline}
+            pending={powerChange.isPending}
+            slow={powerChange.isSlow}
+            error={powerChange.error}
             testId={`dashboard-power-${device.ip}-${device.eoj}`}
             compact
           />

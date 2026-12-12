@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DashboardCard } from './DashboardCard';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -346,6 +346,31 @@ describe('DashboardCard', () => {
         '80',
         { string: 'off' }
       );
+    });
+
+    it('moves the switch immediately, locks it while pending, and reverts on failure', async () => {
+      let rejectChange: (e: Error) => void = () => {};
+      const onChange = vi.fn(() => new Promise<void>((_resolve, reject) => { rejectChange = reject; }));
+      renderWithTooltip(
+        <DashboardCard
+          device={createDevice()}
+          onPropertyChange={onChange}
+          propertyDescriptions={mockPropertyDescriptions}
+          devices={mockDevices}
+          aliases={{}}
+          isConnected={true}
+        />
+      );
+
+      const switchElement = screen.getByRole('switch');
+      fireEvent.click(switchElement);
+      expect(switchElement).toHaveAttribute('aria-checked', 'false');
+      expect(switchElement).toBeDisabled();
+
+      await act(async () => { rejectChange(new Error('timed out')); });
+      expect(switchElement).toHaveAttribute('aria-checked', 'true');
+      expect(switchElement).not.toBeDisabled();
+      expect(screen.getByTestId('dashboard-power-192.168.1.100-0130:1-error')).toBeInTheDocument();
     });
 
     it('should disable switch when not connected', () => {

@@ -256,6 +256,13 @@ export type ECHONETHook = {
   onMessage?: (message: ServerMessage) => void;
 };
 
+/**
+ * set_properties の応答を待つ時間。
+ * サーバーが SET を再送して粘る時間（#1034 以降は固定間隔で最大 24 秒。ネットワーク瞬断をまたぐため）より長く待つ。
+ * 10 秒で諦めると、その後に再送で成功しても UI には失敗と表示されてしまう。
+ */
+export const SET_PROPERTIES_TIMEOUT_MS = 30000;
+
 export function useECHONET(
   url: string,
   onMessage?: (message: ServerMessage) => void,
@@ -490,7 +497,7 @@ export function useECHONET(
       type: 'set_properties',
       payload: { target, properties },
       requestId: '',
-    });
+    }, { timeoutMs: SET_PROPERTIES_TIMEOUT_MS });
 
     return response;
   }, [connection]);

@@ -205,6 +205,39 @@ describe('useWebSocketConnection', () => {
     ).rejects.toThrow('WebSocket is not connected');
   });
 
+  describe('request timeout', () => {
+    const sendWhenOpen = (timeoutMs?: number) => {
+      const MockWebSocket = createMockWebSocket(1); // OPEN
+      globalThis.WebSocket = MockWebSocket as unknown as typeof globalThis.WebSocket;
+      const { result } = renderHook(() => useWebSocketConnection(getDefaultOptions()));
+
+      const onRejected = vi.fn();
+      void result.current.sendMessage(
+        { type: 'discover_devices', payload: {}, requestId: '' },
+        timeoutMs === undefined ? undefined : { timeoutMs },
+      ).catch(onRejected);
+      return onRejected;
+    };
+
+    it('rejects after 10 seconds by default', async () => {
+      const onRejected = sendWhenOpen();
+
+      await act(async () => { vi.advanceTimersByTime(9999); });
+      expect(onRejected).not.toHaveBeenCalled();
+      await act(async () => { vi.advanceTimersByTime(1); });
+      expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('timed out') }));
+    });
+
+    it('honors a per-request timeout', async () => {
+      const onRejected = sendWhenOpen(30000);
+
+      await act(async () => { vi.advanceTimersByTime(29999); });
+      expect(onRejected).not.toHaveBeenCalled();
+      await act(async () => { vi.advanceTimersByTime(1); });
+      expect(onRejected).toHaveBeenCalled();
+    });
+  });
+
   it('should clean up on unmount', () => {
     const MockWebSocket = createMockWebSocket(1);
     globalThis.WebSocket = MockWebSocket as unknown as typeof globalThis.WebSocket;
