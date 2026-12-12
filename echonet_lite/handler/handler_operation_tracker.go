@@ -64,7 +64,8 @@ func NewOperationTracker(ctx context.Context, checkInterval time.Duration) *Oper
 			OperationTypeDiscover:         30 * time.Second,
 			OperationTypeUpdateProperties: 60 * time.Second,
 			OperationTypeGetProperties:    10 * time.Second,
-			OperationTypeSetProperties:    10 * time.Second,
+			// SET は固定間隔の再送で DefaultSetRetryDeadline まで粘るので、それより長くする
+			OperationTypeSetProperties: DefaultSetRetryDeadline + 6*time.Second,
 		},
 	}
 }
