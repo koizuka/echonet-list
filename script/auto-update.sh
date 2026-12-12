@@ -46,6 +46,8 @@ show_usage() {
     echo "     - Go ファイルの変更 → サーバービルド"
     echo "     - Web UI ファイルの変更 → Web UI ビルド"
     echo "     - 両方の変更 → 全体ビルド"
+    echo "     - ソースに変更がなくても、稼働中のサーバーをビルドした Go と"
+    echo "       いまの Go のバージョンが違えば → サーバービルド"
     echo "  3. 必要に応じて ./script/build.sh を実行"
     echo "  4. ビルドが行われた場合、./script/update.sh でサービス更新"
 }
@@ -87,6 +89,25 @@ if [[ ! -d ".git" ]]; then
     exit 1
 fi
 
+# 稼働中のサーバーをビルドした Go と、いま使われる Go のバージョンを比べる。
+# Go だけを更新した場合（標準ライブラリの脆弱性修正など）も、ソースの変更なしでサーバーを作り直すため
+INSTALLED_BINARY="${ECHONET_INSTALLED_BINARY:-/usr/local/bin/echonet-list}"
+GO_TOOLCHAIN_CHANGED=false
+CURRENT_GO_VERSION=""
+BUILT_GO_VERSION=""
+check_go_toolchain() {
+    if ! command -v go >/dev/null 2>&1 || [[ ! -f "$INSTALLED_BINARY" ]]; then
+        return
+    fi
+    # プロジェクトルートで実行するので、go.mod の toolchain 指定も反映された値になる
+    CURRENT_GO_VERSION=$(go env GOVERSION 2>/dev/null || true)
+    # "path: go1.27.5" の形式で、バイナリをビルドした Go のバージョンが得られる
+    BUILT_GO_VERSION=$(go version "$INSTALLED_BINARY" 2>/dev/null | awk '{print $2}' || true)
+    if [[ -n "$CURRENT_GO_VERSION" && -n "$BUILT_GO_VERSION" && "$CURRENT_GO_VERSION" != "$BUILT_GO_VERSION" ]]; then
+        GO_TOOLCHAIN_CHANGED=true
+    fi
+}
+
 # Git pull 前の最新コミットハッシュを取得
 BEFORE_COMMIT=$(git rev-parse HEAD)
 
@@ -115,15 +136,11 @@ if [[ "$DRY_RUN" == "false" ]]; then
         exit 1
     fi
 
-    # "Already up to date" チェック
-    if echo "$GIT_PULL_OUTPUT" | grep -q "Already up to date"; then
-        print_success "✅ 既に最新です。更新の必要はありません。"
-        exit 0
-    fi
-
-    # Git pull 後の最新コミットハッシュを取得
+    # Git pull 後の最新コミットハッシュを取得（既に最新なら BEFORE_COMMIT と同じ）
     AFTER_COMMIT=$(git rev-parse HEAD)
-    print_info "更新後のコミット: $AFTER_COMMIT"
+    if [[ "$AFTER_COMMIT" != "$BEFORE_COMMIT" ]]; then
+        print_info "更新後のコミット: $AFTER_COMMIT"
+    fi
 else
     print_info "[DRY-RUN] git pull をスキップ - リモートとの差分をチェック中..."
 
@@ -146,33 +163,40 @@ else
         exit 1
     fi
 
-    if [[ "$BEFORE_COMMIT" == "$REMOTE_COMMIT" ]]; then
-        print_success "✅ 既に最新です。更新の必要はありません。"
-        exit 0
-    fi
-
     AFTER_COMMIT="$REMOTE_COMMIT"
-    print_info "[DRY-RUN] リモートコミット: $AFTER_COMMIT"
-    print_info "[DRY-RUN] 実際には git pull は実行されません"
+    if [[ "$AFTER_COMMIT" != "$BEFORE_COMMIT" ]]; then
+        print_info "[DRY-RUN] リモートコミット: $AFTER_COMMIT"
+        print_info "[DRY-RUN] 実際には git pull は実行されません"
+    fi
 fi
+
+check_go_toolchain
 
 # 変更されたファイルを取得
-print_info "変更されたファイルを分析中..."
-CHANGED_FILES=$(git diff --name-only "$BEFORE_COMMIT" "$AFTER_COMMIT" 2>/dev/null || echo "")
-
-if [[ -z "$CHANGED_FILES" ]]; then
-    if [[ "$DRY_RUN" == "true" ]]; then
-        print_success "✅ リモートとの差分がありません。更新の必要はありません。"
-    else
-        print_success "✅ 変更されたファイルがありません"
-    fi
-    exit 0
+CHANGED_FILES=""
+if [[ "$AFTER_COMMIT" != "$BEFORE_COMMIT" ]]; then
+    print_info "変更されたファイルを分析中..."
+    CHANGED_FILES=$(git diff --name-only "$BEFORE_COMMIT" "$AFTER_COMMIT" 2>/dev/null || echo "")
 fi
 
-echo "変更されたファイル:"
-while IFS= read -r file; do
-    echo "  $file"
-done <<< "$CHANGED_FILES"
+if [[ -z "$CHANGED_FILES" ]]; then
+    if [[ "$GO_TOOLCHAIN_CHANGED" != "true" ]]; then
+        if [[ "$AFTER_COMMIT" == "$BEFORE_COMMIT" ]]; then
+            print_success "✅ 既に最新です。更新の必要はありません。"
+        elif [[ "$DRY_RUN" == "true" ]]; then
+            print_success "✅ リモートとの差分がありません。更新の必要はありません。"
+        else
+            print_success "✅ 変更されたファイルがありません"
+        fi
+        exit 0
+    fi
+    print_info "ソースに変更はありません"
+else
+    echo "変更されたファイル:"
+    while IFS= read -r file; do
+        echo "  $file"
+    done <<< "$CHANGED_FILES"
+fi
 
 # 自スクリプトの更新チェック
 SCRIPT_NAME="$(basename "$0")"
@@ -212,6 +236,12 @@ if [[ -n "$CHANGED_FILES" ]]; then
     fi
 fi
 
+# Go のバージョンだけが変わった場合もサーバーを作り直す
+if [[ "$GO_TOOLCHAIN_CHANGED" == "true" ]]; then
+    print_info "🔧 Go のバージョンが前回のビルドと違います: $BUILT_GO_VERSION → $CURRENT_GO_VERSION"
+    HAS_GO_CHANGES=true
+fi
+
 # ビルド戦略の決定
 BUILD_TARGET=""
 NEEDS_SERVER_RESTART=false
@@ -222,7 +252,11 @@ if [[ "$HAS_GO_CHANGES" == "true" && "$HAS_WEB_CHANGES" == "true" ]]; then
 elif [[ "$HAS_GO_CHANGES" == "true" ]]; then
     BUILD_TARGET="server"
     NEEDS_SERVER_RESTART=true
-    print_info "🔧 判定: Go ファイルに変更があります → サーバービルド + サーバー再起動"
+    if [[ "$GO_TOOLCHAIN_CHANGED" == "true" ]] && ! echo "$CHANGED_FILES" | grep -E '\.go$|^go\.(mod|sum)$' >/dev/null 2>&1; then
+        print_info "🔧 判定: Go のバージョンが変わりました → サーバービルド + サーバー再起動"
+    else
+        print_info "🔧 判定: Go ファイルに変更があります → サーバービルド + サーバー再起動"
+    fi
 elif [[ "$HAS_WEB_CHANGES" == "true" ]]; then
     BUILD_TARGET="web"
     NEEDS_SERVER_RESTART=false
@@ -301,6 +335,9 @@ if [[ "$BUILD_TARGET" ]]; then
     print_info ""
     print_info "📊 実行された操作:"
     print_info "  - git pull: 実行済み"
+    if [[ "$GO_TOOLCHAIN_CHANGED" == "true" ]]; then
+        print_info "  - Go: $BUILT_GO_VERSION → $CURRENT_GO_VERSION"
+    fi
     print_info "  - ビルド: $BUILD_TARGET"
     if [[ "$DRY_RUN" == "false" ]]; then
         if [[ "$NEEDS_SERVER_RESTART" == "true" ]]; then
