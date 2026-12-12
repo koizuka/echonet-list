@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -466,7 +467,10 @@ func (s *Session) sendMessage(ip net.IP, msg *echonet_lite.ECHONETLiteMessage) e
 		return s.sendHook(ip, msg)
 	}
 	if _, err := s.conn.SendTo(ip, msg.Encode()); err != nil {
-		slog.Error("パケット送信エラー", "err", err)
+		// 相手が LAN から消えていると OS によっては毎回エラーになる（macOS の EHOSTDOWN 等）。
+		// 再送の経路では応答なしと同じに扱い、最終的なタイムアウト（オフライン判定）で知らせるので、
+		// ここでは Web UI へ通知されるレベル（Warn 以上）にしない
+		slog.Info("パケット送信エラー", "ip", ip, "err", err)
 		return err
 	}
 	if s.Debug {
@@ -556,18 +560,22 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 
 	ctx, cancel := context.WithCancel(ctx1)
 
+	// 応答とタイムアウトは、先に起きたほうだけを結果にする。
+	// 受信側（MainLoop）はコールバックをテーブルから取り出してから呼ぶので、
+	// 登録を解除しただけでは、タイムアウト確定後に古いコールバックが呼ばれることがある
+	var settled atomic.Bool
+
 	msg, key := s.prepareStartGetProperties(device, EPCs, func(device echonet_lite.IPAndEOJ, success bool, properties echonet_lite.Properties, FailedEPCs []echonet_lite.EPCType) (CallbackCompleteStatus, error) {
+		if !settled.CompareAndSwap(false, true) {
+			return CallbackFinished, nil // すでにタイムアウトで確定している
+		}
 		cancel()
 		_, err := callback(device, success, properties, FailedEPCs)
 		return CallbackFinished, err
 	})
 
-	err := s.sendMessage(device.IP, msg)
-	if err != nil {
-		cancel()
-		s.UnregisterCallback(key)
-		return err
-	}
+	// 送信エラーは応答なしと同じに扱い、再送を続ける（最大回数でタイムアウト通知→オフライン判定）
+	_ = s.sendMessage(device.IP, msg)
 
 	go func() {
 		defer cancel() // ゴルーチン終了時にキャンセル
@@ -596,7 +604,10 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 
 				if retryCount >= s.MaxRetries {
 					// 最大再送回数に達した場合
-					_ = s.notifyDeviceTimeout(device, 0)
+					s.UnregisterCallback(key)
+					if settled.CompareAndSwap(false, true) {
+						_ = s.notifyDeviceTimeout(device, 0)
+					}
 					return
 				}
 
@@ -607,10 +618,8 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 				slog.Info("リクエストを再送します", "desc", desc, "retry", retryCount, "maxRetries", s.MaxRetries, "nextInterval", nextInterval)
 				// fmt.Printf("%v: リクエストを再送します (試行 %d/%d)\n", desc, retryCount, s.MaxRetries) // DEBUG
 
-				// 再送
-				if err := s.sendMessage(device.IP, msg); err != nil {
-					return
-				}
+				// 再送（送信エラーは応答なしと同じに扱い、最大回数まで続ける）
+				_ = s.sendMessage(device.IP, msg)
 
 				// タイマーをジッタ付き間隔でリセット
 				timer.Reset(nextInterval)
@@ -765,10 +774,9 @@ func (s *Session) waitForResponseWithRetry(
 			// ログ出力（ジッタ付き間隔も表示）
 			slog.Info("リクエストを再送します", "device", device, "retry", retryCount+1, "maxRetries", s.MaxRetries, "nextInterval", nextInterval)
 
-			// 再送
-			if err := s.sendMessage(device.IP, msg); err != nil {
-				return nil, fmt.Errorf("failed to resend message to device %v (retry %d/%d): %w", device, retryCount+1, s.MaxRetries, err)
-			}
+			// 再送（送信エラーは応答なしと同じに扱い、最大回数まで続ける。
+			// ここで打ち切るとタイムアウト通知に至らず、デバイスがオフラインにならない (#1036)）
+			_ = s.sendMessage(device.IP, msg)
 
 			// タイマーをジッタ付き間隔でリセット
 			timer.Reset(nextInterval)
@@ -822,10 +830,8 @@ func (s *Session) waitForResponseWithFixedRetry(
 			attempts++
 			wait := nextWait()
 			slog.Info("リクエストを再送します", "device", device, "attempt", attempts, "deadline", policy.deadline, "nextInterval", wait)
-			if err := s.sendMessage(device.IP, msg); err != nil {
-				// 送信エラーも瞬断の一部でありうるので、期限までは再送を続ける
-				slog.Warn("SET の再送に失敗。期限まで再送を続けます", "device", device, "attempt", attempts, "err", err)
-			}
+			// 送信エラーも瞬断の一部でありうるので、期限までは再送を続ける
+			_ = s.sendMessage(device.IP, msg)
 			timer.Reset(wait)
 		}
 	}
@@ -873,9 +879,8 @@ func (s *Session) sendRequestWithContext(
 
 	// 最初のリクエスト送信（期限は送信前から数える。送信がブロックしても期限が延びないように）
 	policy.start = time.Now()
-	if err := s.sendMessage(device.IP, msg); err != nil {
-		return nil, fmt.Errorf("failed to send initial message to device %v: %w", device, err)
-	}
+	// 送信エラーは応答なしと同じに扱い、再送の経路に任せる
+	_ = s.sendMessage(device.IP, msg)
 
 	// 応答待ちと再送処理
 	return s.waitForResponseWithRetry(ctx, device, msg, responseCh, policy)
@@ -937,15 +942,9 @@ func (s *Session) sendRequestWithContextBroadcast(
 		return CallbackContinue, nil
 	})
 
-	// ブロードキャストメッセージを送信
-	if err := s.sendMessage(devices[0].IP, broadcastMsg); err != nil {
-		// エラー時はコールバック登録解除とチャネルクリーンアップ
-		s.UnregisterCallback(key)
-		for _, dr := range deviceResponses {
-			close(dr.responseCh)
-		}
-		return nil, fmt.Errorf("failed to send broadcast message to %d devices at %v (class: %04X): %w", len(devices), devices[0].IP, uint16(devices[0].EOJ.ClassCode()), err)
-	}
+	// ブロードキャストメッセージを送信（送信エラーは応答なしと同じに扱い、各インスタンスの再送に任せる。
+	// ここで打ち切ると、どのインスタンスもタイムアウト通知に至らずオフラインにならない (#1036)）
+	_ = s.sendMessage(devices[0].IP, broadcastMsg)
 
 	// 各インスタンス用にgoroutineでwaitForResponseWithRetryを実行
 	var wg sync.WaitGroup
