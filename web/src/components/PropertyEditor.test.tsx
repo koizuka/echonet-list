@@ -398,9 +398,10 @@ describe('PropertyEditor', () => {
       );
 
       // Radix Select が使う DOM API は jsdom に無いので、この操作の間だけ補う
-      const proto = Element.prototype as unknown as Record<string, unknown>;
+      const proto = Element.prototype;
       const stubs = { scrollIntoView: () => {}, hasPointerCapture: () => false, releasePointerCapture: () => {} };
-      const originals = Object.fromEntries(Object.keys(stubs).map(k => [k, proto[k]]));
+      // 元の記述子を覚えておき、元々無かったものは後で削除する（undefined を書き戻さない）
+      const originals = Object.keys(stubs).map(k => [k, Object.getOwnPropertyDescriptor(proto, k)] as const);
       Object.assign(proto, stubs);
       try {
         const trigger = screen.getByTestId('alias-select-trigger-81');
@@ -408,7 +409,13 @@ describe('PropertyEditor', () => {
         const option = await screen.findByTestId('alias-option-kitchen');
         fireEvent.keyDown(option, { key: 'Enter' });
       } finally {
-        Object.assign(proto, originals);
+        for (const [key, descriptor] of originals) {
+          if (descriptor) {
+            Object.defineProperty(proto, key, descriptor);
+          } else {
+            delete (proto as unknown as Record<string, unknown>)[key];
+          }
+        }
       }
       const trigger = screen.getByTestId('alias-select-trigger-81');
 

@@ -153,4 +153,51 @@ describe('usePendingPropertyChange', () => {
     expect(send).not.toHaveBeenCalled();
     expect(hook.result.current.isPending).toBe(false);
   });
+
+  it('drops the optimistic override as soon as the server value catches up', async () => {
+    const { hook, deferreds } = setup('off');
+
+    act(() => { hook.result.current.change('on'); });
+    await act(async () => { deferreds[0].resolve(); });
+    hook.rerender({ value: 'on' });
+
+    // 猶予時間内でも、その後のサーバーの更新はそのまま表示する
+    hook.rerender({ value: 'off' });
+    expect(hook.result.current.displayValue).toBe('off');
+  });
+
+  it('drops the override immediately when the server value already matched at success', async () => {
+    const { hook, deferreds } = setup('off');
+
+    act(() => { hook.result.current.change('on'); });
+    hook.rerender({ value: 'on' }); // 通知が応答より先に届いた
+    await act(async () => { deferreds[0].resolve(); });
+
+    hook.rerender({ value: 'off' });
+    expect(hook.result.current.displayValue).toBe('off');
+  });
+
+  it('accepts a change back to the original value during the grace window', async () => {
+    const { hook, send, deferreds } = setup('off');
+
+    act(() => { hook.result.current.change('on'); });
+    await act(async () => { deferreds[0].resolve(); });
+    // サーバーの値はまだ 'off' のまま、表示は 'on'
+
+    act(() => { hook.result.current.change('off'); });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith('off');
+    expect(hook.result.current.displayValue).toBe('off');
+  });
+
+  it('does not resurrect a stale error when the value returns to the original', async () => {
+    const { hook, deferreds } = setup('off');
+
+    act(() => { hook.result.current.change('on'); });
+    await act(async () => { deferreds[0].reject(new Error('timed out')); });
+
+    hook.rerender({ value: 'on' });
+    hook.rerender({ value: 'off' });
+    expect(hook.result.current.error).toBeNull();
+  });
 });

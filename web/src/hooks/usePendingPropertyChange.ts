@@ -59,9 +59,42 @@ export function usePendingPropertyChange(
 
   useEffect(() => clearTimer, []);
 
+  // サーバーの値の変化に合わせて状態を片付ける（描画中の state 調整。React 公式の推奨パターン）
+  // - 成功後: サーバーの値が追いついたら、上書き表示をやめてサーバーの値に従う
+  // - 失敗後: 値が一度でも変わったら（遅れて成功した等）失敗状態を消す。元の値に戻っても復活させない
+  if (
+    (state.kind === 'confirmed' && currentValue === state.value) ||
+    (state.kind === 'failed' && currentValue !== state.baseValue)
+  ) {
+    setState({ kind: 'idle' });
+  }
+
+  let view: Omit<PendingPropertyChange, 'change'>;
+  switch (state.kind) {
+    case 'pending':
+      view = { displayValue: state.value, isPending: true, isSlow: state.slow, error: null };
+      break;
+    case 'confirmed':
+      view = currentValue === state.value
+        ? { displayValue: currentValue, isPending: false, isSlow: false, error: null }
+        : { displayValue: state.value, isPending: false, isSlow: false, error: null };
+      break;
+    case 'failed':
+      view = {
+        displayValue: currentValue,
+        isPending: false,
+        isSlow: false,
+        error: currentValue === state.baseValue ? state.message : null,
+      };
+      break;
+    default:
+      view = { displayValue: currentValue, isPending: false, isSlow: false, error: null };
+  }
+
   const change = (value: string) => {
     if (pendingRef.current) return;
-    if (value === currentValue) return;
+    // 表示中の値と比べる（成功直後でサーバーの値が追いついていない間も、表示と逆の操作は受け付ける）
+    if (value === view.displayValue) return;
 
     pendingRef.current = true;
     clearTimer();
@@ -88,21 +121,5 @@ export function usePendingPropertyChange(
     );
   };
 
-  switch (state.kind) {
-    case 'pending':
-      return { displayValue: state.value, isPending: true, isSlow: state.slow, error: null, change };
-    case 'confirmed':
-      return { displayValue: state.value, isPending: false, isSlow: false, error: null, change };
-    case 'failed':
-      return {
-        displayValue: currentValue,
-        isPending: false,
-        isSlow: false,
-        // 失敗後に値が変わった（遅れて成功した、他から操作された）なら失敗表示は出さない
-        error: currentValue === state.baseValue ? state.message : null,
-        change,
-      };
-    default:
-      return { displayValue: currentValue, isPending: false, isSlow: false, error: null, change };
-  }
+  return { ...view, change };
 }
