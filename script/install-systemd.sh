@@ -85,7 +85,7 @@ chmod 755 "$INSTALL_DIR/echonet-list"
 
 # Web UIのインストール
 print_info "Web UIファイルをインストールしています..."
-cp -r "$PROJECT_DIR/web/bundle"/* "$WEB_DIR/"
+cp -R "$PROJECT_DIR/web/bundle"/* "$WEB_DIR/"
 
 # TLS証明書のインストール
 if [[ -d "$PROJECT_DIR/certs" ]]; then
