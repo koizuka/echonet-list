@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -16,7 +17,10 @@ import (
 type fakeDevice struct {
 	mu        sync.Mutex
 	session   *Session
-	dropUntil int // この回数ぶんの送信は応答しない（-1 なら永遠に応答しない）
+	dropUntil int                       // この回数ぶんの送信は応答しない（-1 なら永遠に応答しない）
+	held      atomic.Bool               // true の間は応答しない（テストから瞬断の終わりを指示する）
+	sendErr   func(n int) error         // n 回目の送信で返すエラー（nil なら成功）
+	sendDelay func(n int) time.Duration // n 回目の送信にかかる時間
 	sendTimes []time.Time
 	sendTIDs  []echonet_lite.TIDType
 }
@@ -26,9 +30,17 @@ func (f *fakeDevice) send(ip net.IP, msg *echonet_lite.ECHONETLiteMessage) error
 	f.sendTimes = append(f.sendTimes, time.Now())
 	f.sendTIDs = append(f.sendTIDs, msg.TID)
 	n := len(f.sendTimes)
-	drop := f.dropUntil < 0 || n <= f.dropUntil
+	drop := f.dropUntil < 0 || n <= f.dropUntil || f.held.Load()
 	f.mu.Unlock()
 
+	if f.sendDelay != nil {
+		time.Sleep(f.sendDelay(n))
+	}
+	if f.sendErr != nil {
+		if err := f.sendErr(n); err != nil {
+			return err
+		}
+	}
 	if drop {
 		return nil
 	}
@@ -157,21 +169,37 @@ func TestSession_SetProperties_Deadline(t *testing.T) {
 
 // 同じ機器・同じ値の SET が進行中なら、新たに送らず結果に相乗りする
 func TestSession_SetProperties_CoalesceSameRequest(t *testing.T) {
-	s, f := newRetryTestSession(t, 3)
+	s, f := newRetryTestSession(t, 0)
+	f.held.Store(true) // 2 本目が相乗りするまで応答しない
 
 	type result struct {
 		success bool
 		err     error
 	}
 	results := make(chan result, 2)
-	run := func() {
-		success, _, _, err := s.SetProperties(context.Background(), retryTestDevice, onProps())
+	run := func(props echonet_lite.Properties) {
+		success, _, _, err := s.SetProperties(context.Background(), retryTestDevice, props)
 		results <- result{success, err}
 	}
 
-	go run()
-	time.Sleep(10 * time.Millisecond) // 1 本目が送信を始めてから 2 本目
-	go run()
+	// 2 プロパティを逆順で渡しても同じ SET とみなされること
+	propsA := echonet_lite.Properties{{EPC: 0x80, EDT: []byte{0x30}}, {EPC: 0xB0, EDT: []byte{0x42}}}
+	propsB := echonet_lite.Properties{{EPC: 0xB0, EDT: []byte{0x42}}, {EPC: 0x80, EDT: []byte{0x30}}}
+
+	go run(propsA)
+	waitUntil(t, func() bool { return len(f.sends()) >= 1 })
+	go run(propsB)
+	waitUntil(t, func() bool {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		for _, c := range s.inflightSets {
+			if c.waiters == 1 {
+				return true
+			}
+		}
+		return false
+	})
+	f.held.Store(false) // 瞬断明け
 
 	for range 2 {
 		r := <-results
@@ -188,9 +216,6 @@ func TestSession_SetProperties_CoalesceSameRequest(t *testing.T) {
 			t.Fatalf("expected a single SET stream, got TIDs %v", tids)
 		}
 	}
-	if len(tids) != 4 {
-		t.Errorf("expected 4 sends (3 dropped + 1), got %d", len(tids))
-	}
 
 	// 完了後は相乗りの記録が残らない
 	s.mu.RLock()
@@ -198,6 +223,60 @@ func TestSession_SetProperties_CoalesceSameRequest(t *testing.T) {
 	s.mu.RUnlock()
 	if remaining != 0 {
 		t.Errorf("inflightSets should be empty after completion, got %d", remaining)
+	}
+}
+
+func waitUntil(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met in time")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// 再送時の送信エラーで諦めず、期限まで再送を続ける
+func TestSession_SetProperties_ResendErrorKeepsRetrying(t *testing.T) {
+	s, f := newRetryTestSession(t, 4)
+	f.sendErr = func(n int) error {
+		if n == 2 || n == 3 {
+			return errors.New("sendto: network is unreachable")
+		}
+		return nil
+	}
+
+	success, _, _, err := s.SetProperties(context.Background(), retryTestDevice, onProps())
+	if err != nil || !success {
+		t.Fatalf("expected success after transient send errors, got success=%v err=%v", success, err)
+	}
+	if n := len(f.sends()); n != 5 {
+		t.Errorf("expected 5 sends, got %d", n)
+	}
+}
+
+// 期限は初回送信の前から数える（初回送信がブロックしても期限は延びない）
+func TestSession_SetProperties_DeadlineIncludesInitialSend(t *testing.T) {
+	s, f := newRetryTestSession(t, -1)
+	f.sendDelay = func(n int) time.Duration {
+		if n == 1 {
+			return 300 * time.Millisecond
+		}
+		return 0
+	}
+
+	start := time.Now()
+	_, _, _, err := s.SetProperties(context.Background(), retryTestDevice, onProps())
+	elapsed := time.Since(start)
+
+	var deadlineErr ErrSetDeadlineExceeded
+	if !errors.As(err, &deadlineErr) {
+		t.Fatalf("expected ErrSetDeadlineExceeded, got %T: %v", err, err)
+	}
+	// 期限 600ms。初回送信の 300ms を足して 900ms 近くになってはいけない
+	if elapsed > s.SetRetryDeadline+200*time.Millisecond {
+		t.Errorf("elapsed %v, expected about %v", elapsed, s.SetRetryDeadline)
 	}
 }
 

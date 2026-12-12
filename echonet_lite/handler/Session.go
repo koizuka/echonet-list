@@ -144,6 +144,7 @@ type Session struct {
 // done が閉じられた後に結果フィールドを読む
 type inflightSet struct {
 	done              chan struct{}
+	waiters           int // 相乗りしている呼び出しの数（mu で保護）
 	success           bool
 	successProperties echonet_lite.Properties
 	failedEPCs        []echonet_lite.EPCType
@@ -156,6 +157,9 @@ type retryPolicy struct {
 	// 0 なら指数バックオフで再送し、MaxRetries で諦める（GET 等）
 	fixedInterval time.Duration
 	deadline      time.Duration
+	// start は初回送信の直前の時刻（deadline の起点）。sendRequestWithContext が設定する。
+	// ゼロなら応答待ちを始めた時刻を使う
+	start time.Time
 }
 
 // IsLocalIP は指定されたIPアドレスが自身のローカルIPのいずれかと一致するかを確認します
@@ -782,7 +786,10 @@ func (s *Session) waitForResponseWithFixedRetry(
 	responseCh <-chan *echonet_lite.ECHONETLiteMessage,
 	policy retryPolicy,
 ) (*echonet_lite.ECHONETLiteMessage, error) {
-	startTime := time.Now()
+	startTime := policy.start
+	if startTime.IsZero() {
+		startTime = time.Now()
+	}
 	attempts := 1 // 初回送信は呼び出し側で済んでいる
 
 	// 次に再送するまでの待ち時間（期限を越えないように切り詰める）
@@ -816,7 +823,8 @@ func (s *Session) waitForResponseWithFixedRetry(
 			wait := nextWait()
 			slog.Info("リクエストを再送します", "device", device, "attempt", attempts, "deadline", policy.deadline, "nextInterval", wait)
 			if err := s.sendMessage(device.IP, msg); err != nil {
-				return nil, fmt.Errorf("failed to resend message to device %v (attempt %d): %w", device, attempts, err)
+				// 送信エラーも瞬断の一部でありうるので、期限までは再送を続ける
+				slog.Warn("SET の再送に失敗。期限まで再送を続けます", "device", device, "attempt", attempts, "err", err)
 			}
 			timer.Reset(wait)
 		}
@@ -863,7 +871,8 @@ func (s *Session) sendRequestWithContext(
 		s.UnregisterCallback(key)
 	}()
 
-	// 最初のリクエスト送信
+	// 最初のリクエスト送信（期限は送信前から数える。送信がブロックしても期限が延びないように）
+	policy.start = time.Now()
 	if err := s.sendMessage(device.IP, msg); err != nil {
 		return nil, fmt.Errorf("failed to send initial message to device %v: %w", device, err)
 	}
@@ -1129,6 +1138,7 @@ func (s *Session) SetProperties(
 		s.inflightSets = make(map[string]*inflightSet)
 	}
 	if existing, ok := s.inflightSets[key]; ok {
+		existing.waiters++
 		s.mu.Unlock()
 		slog.Info("進行中の同じ SET に相乗りします", "device", device)
 		select {
@@ -1144,19 +1154,23 @@ func (s *Session) SetProperties(
 
 	call.success, call.successProperties, call.failedEPCs, call.err = s.setPropertiesOnce(ctx, device, properties)
 
+	// 登録の削除と完了通知を同じロック内で行い、その間に同じ SET が別に始まる隙間をなくす
 	s.mu.Lock()
 	delete(s.inflightSets, key)
-	s.mu.Unlock()
 	close(call.done)
+	s.mu.Unlock()
 
 	return call.success, slices.Clone(call.successProperties), slices.Clone(call.failedEPCs), call.err
 }
 
 // inflightSetKey は SET の相乗り判定用キー（機器 + EPC/EDT の並び）を作る
 func inflightSetKey(device echonet_lite.IPAndEOJ, properties echonet_lite.Properties) string {
+	// WebSocket の要求はマップから作られ順序が一定しないので、EPC 順に並べて比較する
+	sorted := slices.Clone(properties)
+	slices.SortStableFunc(sorted, func(a, b echonet_lite.Property) int { return int(a.EPC) - int(b.EPC) })
 	var b strings.Builder
 	b.WriteString(device.Key())
-	for _, p := range properties {
+	for _, p := range sorted {
 		fmt.Fprintf(&b, "|%02X=%X", byte(p.EPC), p.EDT)
 	}
 	return b.String()
