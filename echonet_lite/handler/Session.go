@@ -12,6 +12,8 @@ import (
 	"math/big"
 	mathrand "math/rand"
 	"net"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -43,6 +45,18 @@ func (e ErrMaxRetriesReached) Error() string {
 		e.MaxRetries, e.Device, e.TotalDuration, e.RetryInterval)
 }
 
+// ErrSetDeadlineExceeded は SET が期限内に応答を得られなかったことを示すエラー
+type ErrSetDeadlineExceeded struct {
+	Device   echonet_lite.IPAndEOJ
+	Deadline time.Duration
+	Attempts int // 初回送信を含む送信回数
+}
+
+func (e ErrSetDeadlineExceeded) Error() string {
+	return fmt.Sprintf("no response to set request for device %v within %v (%d attempts)",
+		e.Device, e.Deadline, e.Attempts)
+}
+
 // ジッタ計算用の定数
 const (
 	JitterPercentage   = 0.3              // ±30%のジッタ
@@ -50,6 +64,13 @@ const (
 	MaxDelayMultiplier = 5                // 同一IP遅延の最大倍率
 	BackoffMultiplier  = 2.0              // Exponential backoffの倍率
 	MaxRetryInterval   = 60 * time.Second // 最大リトライ間隔
+
+	// ユーザー操作 (SET) 用の再送設定。
+	// ネットワーク瞬断（実測で大半が 30 秒以内に明ける）をまたぐため、間隔を伸ばさずに期限まで粘る。
+	// 固定間隔なら不通が明けた直後に次の送信が届く。
+	DefaultSetRetryInterval  = 2 * time.Second
+	DefaultSetRetryDeadline  = 24 * time.Second
+	SetRetryJitterPercentage = 0.1 // ±10%（固定間隔を大きく崩さない程度）
 )
 
 // ブロードキャストアドレスの設定
@@ -88,27 +109,57 @@ func (dt DispatchTable) Unregister(key Key) {
 }
 
 type Session struct {
-	mu              sync.RWMutex
-	dispatchTable   DispatchTable
-	receiveCallback PersistentCallbackFunc
-	infCallback     PersistentCallbackFunc
-	tid             echonet_lite.TIDType
-	eoj             echonet_lite.EOJ
-	conn            *network.UDPConnection
-	MulticastIP     net.IP
-	Debug           bool
-	ctx             context.Context                   // コンテキスト
-	cancel          context.CancelFunc                // コンテキストのキャンセル関数
-	MaxRetries      int                               // 最大再送回数
-	RetryInterval   time.Duration                     // 再送間隔
-	TimeoutCh       chan SessionTimeoutEvent          // タイムアウト通知用チャンネル
-	failedEPCs      map[string][]echonet_lite.EPCType // 失敗したEPCsを保持するマップ
-	IsOfflineFunc   func(echonet_lite.IPAndEOJ) bool  // デバイスがオフラインかどうかを判定する関数（オプショナル）
-	rng             *mathrand.Rand                    // スレッドセーフな乱数生成器
+	mu               sync.RWMutex
+	dispatchTable    DispatchTable
+	receiveCallback  PersistentCallbackFunc
+	infCallback      PersistentCallbackFunc
+	tid              echonet_lite.TIDType
+	eoj              echonet_lite.EOJ
+	conn             *network.UDPConnection
+	MulticastIP      net.IP
+	Debug            bool
+	ctx              context.Context                   // コンテキスト
+	cancel           context.CancelFunc                // コンテキストのキャンセル関数
+	MaxRetries       int                               // 最大再送回数（GET 等）
+	RetryInterval    time.Duration                     // 再送間隔（GET 等、指数バックオフの初期値）
+	SetRetryInterval time.Duration                     // SET の再送間隔（固定）
+	SetRetryDeadline time.Duration                     // SET を諦めるまでの期限（初回送信から）
+	TimeoutCh        chan SessionTimeoutEvent          // タイムアウト通知用チャンネル
+	failedEPCs       map[string][]echonet_lite.EPCType // 失敗したEPCsを保持するマップ
+	IsOfflineFunc    func(echonet_lite.IPAndEOJ) bool  // デバイスがオフラインかどうかを判定する関数（オプショナル）
+	rng              *mathrand.Rand                    // スレッドセーフな乱数生成器
 
 	// INFメッセージ受信によるデバイス生存確認
 	aliveMu       sync.RWMutex         // lastAliveTime用の排他制御
 	lastAliveTime map[string]time.Time // デバイスキー -> 最終生存確認時刻
+
+	// 進行中の SET（同じ機器・同じ値の重複送信を防ぐ）。mu で保護
+	inflightSets map[string]*inflightSet
+
+	// テスト用の送信フック（nil なら UDP で送信する）
+	sendHook func(ip net.IP, msg *echonet_lite.ECHONETLiteMessage) error
+}
+
+// inflightSet は進行中の SET 1 件と、その結果を表す。
+// done が閉じられた後に結果フィールドを読む
+type inflightSet struct {
+	done              chan struct{}
+	waiters           int // 相乗りしている呼び出しの数（mu で保護）
+	success           bool
+	successProperties echonet_lite.Properties
+	failedEPCs        []echonet_lite.EPCType
+	err               error
+}
+
+// retryPolicy は応答待ちの再送方法を表す
+type retryPolicy struct {
+	// fixedInterval > 0 なら固定間隔で再送し、deadline で諦める（SET 用）。
+	// 0 なら指数バックオフで再送し、MaxRetries で諦める（GET 等）
+	fixedInterval time.Duration
+	deadline      time.Duration
+	// start は初回送信の直前の時刻（deadline の起点）。sendRequestWithContext が設定する。
+	// ゼロなら応答待ちを始めた時刻を使う
+	start time.Time
 }
 
 // IsLocalIP は指定されたIPアドレスが自身のローカルIPのいずれかと一致するかを確認します
@@ -190,6 +241,17 @@ func (s *Session) calculateRetryIntervalWithJitter(retryCount int) time.Duration
 	return intervalWithJitter
 }
 
+// fixedIntervalWithJitter は固定間隔に小さなジッタ（±SetRetryJitterPercentage）を加えた値を返す
+func (s *Session) fixedIntervalWithJitter(interval time.Duration) time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rng == nil {
+		s.rng = mathrand.New(mathrand.NewSource(time.Now().UnixNano()))
+	}
+	jitter := (s.rng.Float64() - 0.5) * 2 * float64(interval) * SetRetryJitterPercentage
+	return time.Duration(float64(interval) + jitter)
+}
+
 // SetTimeoutChannel はタイムアウト通知用チャンネルを設定する
 func (s *Session) SetTimeoutChannel(ch chan SessionTimeoutEvent) {
 	s.mu.Lock()
@@ -209,19 +271,22 @@ func CreateSession(ctx context.Context, ip net.IP, EOJ echonet_lite.EOJ, debug b
 		return nil, err
 	}
 	return &Session{
-		dispatchTable: make(DispatchTable),
-		tid:           echonet_lite.TIDType(1),
-		eoj:           EOJ,
-		conn:          conn,
-		MulticastIP:   multicastIP,
-		Debug:         debug,
-		ctx:           sessionCtx,
-		cancel:        cancel,
-		MaxRetries:    7,               // デフォルトの最大再送回数（指数バックオフで約2分のタイムアウト、応答の遅い冷蔵庫などに対応）
-		RetryInterval: 3 * time.Second, // デフォルトの再送間隔
-		failedEPCs:    make(map[string][]echonet_lite.EPCType),
-		IsOfflineFunc: isOfflineFunc,
-		lastAliveTime: make(map[string]time.Time),
+		dispatchTable:    make(DispatchTable),
+		tid:              echonet_lite.TIDType(1),
+		eoj:              EOJ,
+		conn:             conn,
+		MulticastIP:      multicastIP,
+		Debug:            debug,
+		ctx:              sessionCtx,
+		cancel:           cancel,
+		MaxRetries:       7,               // デフォルトの最大再送回数（指数バックオフで約2分のタイムアウト、応答の遅い冷蔵庫などに対応）
+		RetryInterval:    3 * time.Second, // デフォルトの再送間隔
+		SetRetryInterval: DefaultSetRetryInterval,
+		SetRetryDeadline: DefaultSetRetryDeadline,
+		failedEPCs:       make(map[string][]echonet_lite.EPCType),
+		IsOfflineFunc:    isOfflineFunc,
+		lastAliveTime:    make(map[string]time.Time),
+		inflightSets:     make(map[string]*inflightSet),
 	}, nil
 }
 
@@ -397,6 +462,9 @@ func (s *Session) registerCallback(key Key, ESVs []echonet_lite.ESVType, callbac
 }
 
 func (s *Session) sendMessage(ip net.IP, msg *echonet_lite.ECHONETLiteMessage) error {
+	if s.sendHook != nil {
+		return s.sendHook(ip, msg)
+	}
 	if _, err := s.conn.SendTo(ip, msg.Encode()); err != nil {
 		slog.Error("パケット送信エラー", "err", err)
 		return err
@@ -641,7 +709,12 @@ func (s *Session) waitForResponseWithRetry(
 	device echonet_lite.IPAndEOJ,
 	msg *echonet_lite.ECHONETLiteMessage,
 	responseCh <-chan *echonet_lite.ECHONETLiteMessage,
+	policy retryPolicy,
 ) (*echonet_lite.ECHONETLiteMessage, error) {
+	if policy.fixedInterval > 0 {
+		return s.waitForResponseWithFixedRetry(ctx, device, msg, responseCh, policy)
+	}
+
 	// 再送カウンタと時間追跡
 	retryCount := 0
 	startTime := time.Now()
@@ -703,6 +776,61 @@ func (s *Session) waitForResponseWithRetry(
 	}
 }
 
+// waitForResponseWithFixedRetry は固定間隔で再送し、期限で諦める（ユーザー操作の SET 用）。
+// 期限切れはネットワーク瞬断でも起こりうるので、デバイスのオフライン判定（TimeoutCh）には通知しない。
+// オフライン判定は定期ポーリング側に任せる。
+func (s *Session) waitForResponseWithFixedRetry(
+	ctx context.Context,
+	device echonet_lite.IPAndEOJ,
+	msg *echonet_lite.ECHONETLiteMessage,
+	responseCh <-chan *echonet_lite.ECHONETLiteMessage,
+	policy retryPolicy,
+) (*echonet_lite.ECHONETLiteMessage, error) {
+	startTime := policy.start
+	if startTime.IsZero() {
+		startTime = time.Now()
+	}
+	attempts := 1 // 初回送信は呼び出し側で済んでいる
+
+	// 次に再送するまでの待ち時間（期限を越えないように切り詰める）
+	nextWait := func() time.Duration {
+		remaining := policy.deadline - time.Since(startTime)
+		return max(min(s.fixedIntervalWithJitter(policy.fixedInterval), remaining), 0)
+	}
+
+	timer := time.NewTimer(nextWait())
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+
+		case respMsg := <-responseCh:
+			if attempts > 1 {
+				slog.Info("リトライ後に完了", "device", device, "attempts", attempts, "elapsed", time.Since(startTime))
+			}
+			return respMsg, nil
+
+		case <-timer.C:
+			if time.Since(startTime) >= policy.deadline {
+				err := ErrSetDeadlineExceeded{Device: device, Deadline: policy.deadline, Attempts: attempts}
+				slog.Warn("SET の期限切れ", "device", device, "deadline", policy.deadline, "attempts", attempts)
+				return nil, err
+			}
+
+			attempts++
+			wait := nextWait()
+			slog.Info("リクエストを再送します", "device", device, "attempt", attempts, "deadline", policy.deadline, "nextInterval", wait)
+			if err := s.sendMessage(device.IP, msg); err != nil {
+				// 送信エラーも瞬断の一部でありうるので、期限までは再送を続ける
+				slog.Warn("SET の再送に失敗。期限まで再送を続けます", "device", device, "attempt", attempts, "err", err)
+			}
+			timer.Reset(wait)
+		}
+	}
+}
+
 // collectBroadcastResults は各デバイスの応答結果を収集する
 func (s *Session) collectBroadcastResults(deviceResponses []*deviceResponse) []BroadcastResult {
 	results := make([]BroadcastResult, len(deviceResponses))
@@ -725,6 +853,7 @@ func (s *Session) sendRequestWithContext(
 	ctx context.Context,
 	device echonet_lite.IPAndEOJ,
 	msg *echonet_lite.ECHONETLiteMessage,
+	policy retryPolicy,
 ) (*echonet_lite.ECHONETLiteMessage, error) {
 	// 結果を受け取るためのチャネル
 	responseCh := make(chan *echonet_lite.ECHONETLiteMessage, 1)
@@ -742,13 +871,14 @@ func (s *Session) sendRequestWithContext(
 		s.UnregisterCallback(key)
 	}()
 
-	// 最初のリクエスト送信
+	// 最初のリクエスト送信（期限は送信前から数える。送信がブロックしても期限が延びないように）
+	policy.start = time.Now()
 	if err := s.sendMessage(device.IP, msg); err != nil {
 		return nil, fmt.Errorf("failed to send initial message to device %v: %w", device, err)
 	}
 
 	// 応答待ちと再送処理
-	return s.waitForResponseWithRetry(ctx, device, msg, responseCh)
+	return s.waitForResponseWithRetry(ctx, device, msg, responseCh, policy)
 }
 
 // sendRequestWithContextBroadcast は同一クラスコードの複数デバイスへブロードキャストリクエストを送信する
@@ -835,7 +965,7 @@ func (s *Session) sendRequestWithContextBroadcast(
 			}
 
 			// 各デバイス用の応答待ち（最初の送信は既に完了）
-			respMsg, err := s.waitForResponseWithRetry(ctx, deviceResp.device, deviceMsg, deviceResp.responseCh)
+			respMsg, err := s.waitForResponseWithRetry(ctx, deviceResp.device, deviceMsg, deviceResp.responseCh, retryPolicy{})
 			if err == nil {
 				deviceResp.responded = true
 				deviceResp.response = respMsg
@@ -978,8 +1108,8 @@ func (s *Session) GetProperties(
 	// メッセージを作成
 	msg := s.CreateGetPropertyMessage(device, EPCs)
 
-	// 共通処理を呼び出し
-	respMsg, err := s.sendRequestWithContext(ctx, device, msg)
+	// 共通処理を呼び出し（指数バックオフ）
+	respMsg, err := s.sendRequestWithContext(ctx, device, msg, retryPolicy{})
 
 	// エラーチェック
 	if err != nil {
@@ -994,7 +1124,68 @@ func (s *Session) GetProperties(
 }
 
 // SetProperties - プロパティ設定
+// 同じ機器・同じプロパティ・同じ値の SET が進行中なら、新たに送らずその結果を待って返す
+// （押し直しや複数クライアントからの同じ操作で、同じ SET が並行して再送されるのを防ぐ）
 func (s *Session) SetProperties(
+	ctx context.Context,
+	device echonet_lite.IPAndEOJ,
+	properties echonet_lite.Properties,
+) (bool, echonet_lite.Properties, []echonet_lite.EPCType, error) {
+	key := inflightSetKey(device, properties)
+
+	s.mu.Lock()
+	if s.inflightSets == nil {
+		s.inflightSets = make(map[string]*inflightSet)
+	}
+	if existing, ok := s.inflightSets[key]; ok {
+		existing.waiters++
+		s.mu.Unlock()
+		slog.Info("進行中の同じ SET に相乗りします", "device", device)
+		select {
+		case <-existing.done:
+			return existing.success, slices.Clone(existing.successProperties), slices.Clone(existing.failedEPCs), existing.err
+		case <-ctx.Done():
+			return false, nil, epcsOf(properties), ctx.Err()
+		}
+	}
+	call := &inflightSet{done: make(chan struct{})}
+	s.inflightSets[key] = call
+	s.mu.Unlock()
+
+	call.success, call.successProperties, call.failedEPCs, call.err = s.setPropertiesOnce(ctx, device, properties)
+
+	// 登録の削除と完了通知を同じロック内で行い、その間に同じ SET が別に始まる隙間をなくす
+	s.mu.Lock()
+	delete(s.inflightSets, key)
+	close(call.done)
+	s.mu.Unlock()
+
+	return call.success, slices.Clone(call.successProperties), slices.Clone(call.failedEPCs), call.err
+}
+
+// inflightSetKey は SET の相乗り判定用キー（機器 + EPC/EDT の並び）を作る
+func inflightSetKey(device echonet_lite.IPAndEOJ, properties echonet_lite.Properties) string {
+	// WebSocket の要求はマップから作られ順序が一定しないので、EPC 順に並べて比較する
+	sorted := slices.Clone(properties)
+	slices.SortStableFunc(sorted, func(a, b echonet_lite.Property) int { return int(a.EPC) - int(b.EPC) })
+	var b strings.Builder
+	b.WriteString(device.Key())
+	for _, p := range sorted {
+		fmt.Fprintf(&b, "|%02X=%X", byte(p.EPC), p.EDT)
+	}
+	return b.String()
+}
+
+func epcsOf(properties echonet_lite.Properties) []echonet_lite.EPCType {
+	epcs := make([]echonet_lite.EPCType, 0, len(properties))
+	for _, p := range properties {
+		epcs = append(epcs, p.EPC)
+	}
+	return epcs
+}
+
+// setPropertiesOnce は SET を 1 件送り、固定間隔の再送で期限まで応答を待つ
+func (s *Session) setPropertiesOnce(
 	ctx context.Context,
 	device echonet_lite.IPAndEOJ,
 	properties echonet_lite.Properties,
@@ -1002,17 +1193,21 @@ func (s *Session) SetProperties(
 	// メッセージを作成
 	msg := s.CreateSetPropertyMessage(device, properties)
 
+	policy := retryPolicy{fixedInterval: s.SetRetryInterval, deadline: s.SetRetryDeadline}
+	if policy.fixedInterval <= 0 {
+		policy.fixedInterval = DefaultSetRetryInterval
+	}
+	if policy.deadline <= 0 {
+		policy.deadline = DefaultSetRetryDeadline
+	}
+
 	// 共通処理を呼び出し
-	respMsg, err := s.sendRequestWithContext(ctx, device, msg)
+	respMsg, err := s.sendRequestWithContext(ctx, device, msg, policy)
 
 	// エラーチェック
 	if err != nil {
 		// タイムアウトやコンテキストキャンセルの場合
-		failedEPCs := make([]echonet_lite.EPCType, 0, len(properties))
-		for _, p := range properties {
-			failedEPCs = append(failedEPCs, p.EPC)
-		}
-		return false, nil, failedEPCs, err
+		return false, nil, epcsOf(properties), err
 	}
 
 	// 応答を処理
