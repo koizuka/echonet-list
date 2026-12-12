@@ -120,7 +120,7 @@ fi
 
 # Web UIファイルのバックアップ
 if [[ -d "$WEB_DIR" ]]; then
-    cp -r "$WEB_DIR" "$BACKUP_DIR/web-bundle" 2>/dev/null || true
+    cp -R "$WEB_DIR" "$BACKUP_DIR/web-bundle" 2>/dev/null || true
 fi
 
 # Web-onlyモード以外では、バージョン情報表示、サービス停止、バイナリ更新を実行
@@ -161,7 +161,7 @@ rm -rf "$WEB_DIR_NEW" "$WEB_DIR_OLD" 2>/dev/null || true
 
 # 新しいディレクトリにファイルをコピー
 mkdir -p "$WEB_DIR_NEW"
-cp -r "$WEB_BUNDLE_DIR"/* "$WEB_DIR_NEW/"
+cp -R "$WEB_BUNDLE_DIR"/* "$WEB_DIR_NEW/"
 
 # 権限設定（移動前に実行）
 chown -R root:root "$WEB_DIR_NEW"
@@ -227,7 +227,7 @@ if [[ "$WEB_ONLY" == "false" ]]; then
             fi
             if [[ -d "$BACKUP_DIR/web-bundle" ]]; then
                 rm -rf "${WEB_DIR:?}"/*
-                cp -r "$BACKUP_DIR/web-bundle"/* "$WEB_DIR/"
+                cp -R "$BACKUP_DIR/web-bundle"/* "$WEB_DIR/"
             fi
 
             systemctl start "$SERVICE_NAME"
@@ -272,7 +272,7 @@ else
     print_info ""
     print_info "🔄 ロールバック方法（問題があった場合）:"
     print_info "  sudo rm -rf $WEB_DIR/*"
-    print_info "  sudo cp -r $BACKUP_DIR/web-bundle/* $WEB_DIR/"
+    print_info "  sudo cp -R $BACKUP_DIR/web-bundle/* $WEB_DIR/"
     print_info ""
     print_info "💾 バックアップファイルは自動削除されません"
     print_info "   不要になったら手動で削除してください: rm -rf $BACKUP_DIR"
