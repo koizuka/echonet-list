@@ -120,6 +120,59 @@ describe('PropertyEditor', () => {
       });
     });
 
+    it('moves the switch immediately and locks it until the change settles', async () => {
+      let resolveChange: () => void = () => {};
+      const onChange = vi.fn(() => new Promise<void>(resolve => { resolveChange = resolve; }));
+      render(
+        <PropertyEditor
+          device={mockDevice}
+          epc="80"
+          currentValue={{ string: 'off' }}
+          descriptor={operationStatusDescriptor}
+          onPropertyChange={onChange}
+          propertyDescriptions={mockPropertyDescriptions}
+        />
+      );
+
+      const switchElement = screen.getByTestId('operation-status-switch-80');
+      fireEvent.click(switchElement);
+
+      expect(switchElement).toHaveAttribute('aria-checked', 'true');
+      expect(switchElement).toBeDisabled();
+      expect(screen.getByTestId('operation-status-switch-80-pending')).toBeInTheDocument();
+
+      // ロック中の再操作は送らない
+      fireEvent.click(switchElement);
+      expect(onChange).toHaveBeenCalledTimes(1);
+
+      resolveChange();
+      await waitFor(() => expect(switchElement).not.toBeDisabled());
+      expect(switchElement).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('reverts the switch and shows an error when the change fails', async () => {
+      const onChange = vi.fn(() => Promise.reject(new Error('Request req-1 timed out')));
+      render(
+        <PropertyEditor
+          device={mockDevice}
+          epc="80"
+          currentValue={{ string: 'off' }}
+          descriptor={operationStatusDescriptor}
+          onPropertyChange={onChange}
+          propertyDescriptions={mockPropertyDescriptions}
+        />
+      );
+
+      const switchElement = screen.getByTestId('operation-status-switch-80');
+      fireEvent.click(switchElement);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('operation-status-switch-80-error')).toBeInTheDocument();
+      });
+      expect(switchElement).toHaveAttribute('aria-checked', 'false');
+      expect(switchElement).not.toBeDisabled();
+    });
+
     it('should disable switch when loading', () => {
       render(
         <PropertyEditor
@@ -315,6 +368,57 @@ describe('PropertyEditor', () => {
 
       expect(screen.queryByTestId('operation-status-switch-81')).not.toBeInTheDocument();
       expect(screen.getByTestId('alias-select-trigger-81')).toBeInTheDocument();
+    });
+
+    it('shows the selected alias immediately and a pending indicator until it settles', async () => {
+      const locationDescriptor: PropertyDescriptor = {
+        description: 'Installation location',
+        aliases: { 'living': '08', 'dining': '10', 'kitchen': '18' }
+      };
+      const device = {
+        ...mockDevice,
+        properties: {
+          ...mockDevice.properties,
+          '81': { string: 'living' },
+          '9E': { EDT: btoa(String.fromCharCode(0x02, 0x80, 0x81)) }
+        }
+      };
+      let resolveChange: () => void = () => {};
+      const onChange = vi.fn(() => new Promise<void>(resolve => { resolveChange = resolve; }));
+
+      render(
+        <PropertyEditor
+          device={device}
+          epc="81"
+          currentValue={{ string: 'living' }}
+          descriptor={locationDescriptor}
+          onPropertyChange={onChange}
+          propertyDescriptions={mockPropertyDescriptions}
+        />
+      );
+
+      // Radix Select が使う DOM API は jsdom に無いので、この操作の間だけ補う
+      const proto = Element.prototype as unknown as Record<string, unknown>;
+      const stubs = { scrollIntoView: () => {}, hasPointerCapture: () => false, releasePointerCapture: () => {} };
+      const originals = Object.fromEntries(Object.keys(stubs).map(k => [k, proto[k]]));
+      Object.assign(proto, stubs);
+      try {
+        const trigger = screen.getByTestId('alias-select-trigger-81');
+        fireEvent.keyDown(trigger, { key: 'Enter' });
+        const option = await screen.findByTestId('alias-option-kitchen');
+        fireEvent.keyDown(option, { key: 'Enter' });
+      } finally {
+        Object.assign(proto, originals);
+      }
+      const trigger = screen.getByTestId('alias-select-trigger-81');
+
+      expect(onChange).toHaveBeenCalledWith('192.168.1.100 0130:1', '81', { string: 'kitchen' });
+      expect(trigger).toHaveTextContent('kitchen');
+      expect(trigger).toBeDisabled();
+      expect(screen.getByTestId('alias-select-trigger-81-pending')).toBeInTheDocument();
+
+      resolveChange();
+      await waitFor(() => expect(trigger).not.toBeDisabled());
     });
 
     it('should show as read-only when WebSocket is disconnected', () => {

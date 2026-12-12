@@ -102,4 +102,39 @@ describe('PropertySwitchControl', () => {
     expect(switchElement).toHaveClass('data-[state=checked]:bg-green-600');
     expect(switchElement).toHaveClass('data-[state=unchecked]:bg-gray-400');
   });
+
+  describe('pending / slow / error status', () => {
+    it('shows a spinner and disables the switch while pending', () => {
+      render(
+        <PropertySwitchControl value="on" onChange={mockOnChange} disabled={false} pending testId="test-switch" />
+      );
+      expect(screen.getByTestId('test-switch')).toBeDisabled();
+      expect(screen.getByTestId('test-switch-pending')).toBeInTheDocument();
+      expect(screen.queryByTestId('test-switch-slow')).not.toBeInTheDocument();
+    });
+
+    it('shows a waiting message when the response is slow', () => {
+      render(
+        <PropertySwitchControl value="on" onChange={mockOnChange} disabled={false} pending slow testId="test-switch" />
+      );
+      expect(screen.getByTestId('test-switch-slow')).toBeInTheDocument();
+    });
+
+    it('shows an error indicator with the message', () => {
+      render(
+        <PropertySwitchControl value="off" onChange={mockOnChange} disabled={false} error="timed out" testId="test-switch" />
+      );
+      const errorEl = screen.getByTestId('test-switch-error');
+      expect(errorEl).toHaveAttribute('title', 'timed out');
+      expect(screen.getByTestId('test-switch')).not.toBeDisabled();
+    });
+
+    it('shows nothing extra in the normal state', () => {
+      render(
+        <PropertySwitchControl value="on" onChange={mockOnChange} disabled={false} testId="test-switch" />
+      );
+      expect(screen.queryByTestId('test-switch-pending')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('test-switch-error')).not.toBeInTheDocument();
+    });
+  });
 });

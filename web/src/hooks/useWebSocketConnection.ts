@@ -25,9 +25,17 @@ export type WebSocketConnectionOptions = {
   onWebSocketConnected?: () => void;
 };
 
+/** 応答を待つ時間の既定値 */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
+
+export type SendMessageOptions = {
+  /** 応答を待つ時間（ミリ秒）。省略時は DEFAULT_REQUEST_TIMEOUT_MS */
+  timeoutMs?: number;
+};
+
 export type WebSocketConnection = {
   connectionState: ConnectionState;
-  sendMessage: <T extends ClientMessage>(message: T) => Promise<unknown>;
+  sendMessage: <T extends ClientMessage>(message: T, options?: SendMessageOptions) => Promise<unknown>;
   connect: () => void;
   disconnect: () => void;
   connectedAt: Date | null;
@@ -485,7 +493,7 @@ export function useWebSocketConnection(options: WebSocketConnectionOptions): Web
     updateConnectionState('disconnected');
   }, [cleanup, updateConnectionState]);
 
-  const sendMessage = useCallback(<T extends ClientMessage>(message: T): Promise<unknown> => {
+  const sendMessage = useCallback(<T extends ClientMessage>(message: T, options?: SendMessageOptions): Promise<unknown> => {
     return new Promise((resolve, reject) => {
       if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
         reject(new Error('WebSocket is not connected'));
@@ -499,7 +507,7 @@ export function useWebSocketConnection(options: WebSocketConnectionOptions): Web
       const timeout = setTimeout(() => {
         pendingRequestsRef.current.delete(requestId);
         reject(new Error(`Request ${requestId} timed out`));
-      }, 10000); // 10 second timeout
+      }, options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
 
       pendingRequestsRef.current.set(requestId, { resolve, reject, timeout });
 

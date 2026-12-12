@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePendingPropertyChange } from '@/hooks/usePendingPropertyChange';
 import { PropertySwitchControl } from './PropertyEditControls/PropertySwitchControl';
 import { PropertySelectControl } from './PropertyEditControls/PropertySelectControl';
 import { PropertyInputControl } from './PropertyEditControls/PropertyInputControl';
@@ -159,9 +160,14 @@ export function PropertyEditor({
 
 
 
-  // Handle alias selection
-  const [isLoading, setIsLoading] = useState(false);
   const [isInputEditing, setIsInputEditing] = useState(false);
+
+  // エイリアス選択（スイッチ・セレクト）は押した瞬間に表示を切り替え、確定までロックする
+  const aliasChange = usePendingPropertyChange(
+    currentValue.string,
+    (aliasName) => onPropertyChange(deviceId, epc, { string: aliasName }),
+  );
+  const isLoading = aliasChange.isPending;
 
   // Check if this property has exactly 'on' and 'off' aliases (for switch UI)
   const hasOnOffAliases = hasAliases && descriptor?.aliases &&
@@ -179,17 +185,9 @@ export function PropertyEditor({
   });
 
 
-  const handleAliasSelect = async (aliasName: string) => {
+  const handleAliasSelect = (aliasName: string) => {
     if (!descriptor?.aliases) return;
-
-    setIsLoading(true);
-    try {
-      await onPropertyChange(deviceId, epc, { string: aliasName });
-    } catch (error) {
-      console.error('Failed to set property:', error);
-    } finally {
-      setIsLoading(false);
-    }
+    aliasChange.change(aliasName);
   };
 
   const handleInputSave = async (value: PropertyValue) => {
@@ -217,9 +215,12 @@ export function PropertyEditor({
       case 'switch':
         return (
           <PropertySwitchControl
-            value={currentValue.string || 'off'}
+            value={aliasChange.displayValue || 'off'}
             onChange={handleAliasSelect}
-            disabled={isLoading || !isConnectionActive}
+            disabled={!isConnectionActive}
+            pending={aliasChange.isPending}
+            slow={aliasChange.isSlow}
+            error={aliasChange.error}
             testId={`operation-status-switch-${epc}`}
           />
         );
@@ -230,11 +231,14 @@ export function PropertyEditor({
             {/* Show alias dropdown only when not editing numeric input */}
             {!isInputEditing && (
               <PropertySelectControl
-                value={currentValue.string || ''}
+                value={aliasChange.displayValue || ''}
                 aliases={descriptor?.aliases || {}}
                 aliasTranslations={descriptor?.aliasTranslations}
                 onChange={handleAliasSelect}
-                disabled={isLoading || !isConnectionActive}
+                disabled={!isConnectionActive}
+                pending={aliasChange.isPending}
+                slow={aliasChange.isSlow}
+                error={aliasChange.error}
                 testId={`alias-select-trigger-${epc}`}
               />
             )}

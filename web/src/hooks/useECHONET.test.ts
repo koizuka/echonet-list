@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useECHONET } from './useECHONET';
+import { useECHONET, SET_PROPERTIES_TIMEOUT_MS } from './useECHONET';
 import type { Device, ServerMessage } from './types';
 
 // Mock the WebSocket connection hook
@@ -445,7 +445,9 @@ describe('useECHONET', () => {
         properties: { '80': { string: 'on' } },
       },
       requestId: '',
-    });
+    }, { timeoutMs: SET_PROPERTIES_TIMEOUT_MS });
+    // サーバーは SET を最大 24 秒再送するので、それより長く待つ
+    expect(SET_PROPERTIES_TIMEOUT_MS).toBeGreaterThanOrEqual(30000);
   });
 
   it('should send alias operation messages', async () => {
