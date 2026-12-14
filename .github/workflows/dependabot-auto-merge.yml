@@ -12,6 +12,8 @@ name: Dependabot auto-merge
 # ci.yml runs every CI job, so a broken action fails the required checks.
 # Third-party actions and the actions used by other workflows (Claude,
 # this workflow itself) stay manual.
+# Exception to the rules above: any semver-patch update is auto-merged,
+# whatever the dependency (CI still has to pass).
 # The PR is merged only after the required status checks pass.
 #
 # Auto-merge is enabled with a GitHub App installation token instead of
@@ -48,6 +50,7 @@ jobs:
         if: steps.meta.outputs.update-type != 'version-update:semver-major'
         env:
           NAMES: ${{ steps.meta.outputs.dependency-names }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
         run: |
           tooling='^(typescript|@types/.+|typescript-eslint|@typescript-eslint/.+|eslint|eslint-(plugin|config)-.+|@eslint/.+|globals|oxlint|oxlint-.+|oxfmt|@biomejs/.+|prettier|vitest|@vitest/.+|@testing-library/.+|jsdom|happy-dom|lucide-react|tailwind-merge|rollup|vite|@vitejs/.+|postcss|actions/(checkout|setup-go|setup-node|cache|github-script))$'
           ok=true
@@ -55,7 +58,7 @@ jobs:
           IFS=',' read -ra names <<< "$NAMES"
           for name in "${names[@]}"; do
             name="${name//[[:space:]]/}"
-            if [[ ! "$name" =~ $tooling ]]; then
+            if [[ "$UPDATE_TYPE" != 'version-update:semver-patch' && ! "$name" =~ $tooling ]]; then
               echo "Not tooling, leaving for manual review: $name"
               ok=false
             fi
