@@ -201,7 +201,7 @@ describe('GroupBulkControl', () => {
         id: undefined,
         lastSeen: '2025-01-01T00:00:00Z',
         properties: {
-          '80': { string: 'on' },
+          '80': { string: 'off' },
           '9E': { EDT: 'AYA=' } // Set Property Map: [0x01, 0x80] = has 0x80
         }
       },
@@ -335,5 +335,50 @@ describe('GroupBulkControl', () => {
     });
 
     // No errors should occur even without addLogEntry
+  });
+
+  const makeDevice = (ip: string, status: 'on' | 'off', settable = true): Device => ({
+    ip,
+    eoj: '0291:1',
+    name: `Lighting ${ip}`,
+    id: undefined,
+    lastSeen: '2025-01-01T00:00:00Z',
+    properties: {
+      '80': { string: status },
+      ...(settable ? { '9E': { EDT: 'AYA=' } } : { '9F': { EDT: 'AYA=' } })
+    }
+  });
+
+  it('disables "All ON" when all controllable devices are already on', () => {
+    render(
+      <GroupBulkControl
+        devices={[makeDevice('192.168.1.1', 'on'), makeDevice('192.168.1.2', 'on'), makeDevice('192.168.1.3', 'off', false)]}
+        onPropertyChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText('All ON')).toBeDisabled();
+    expect(screen.getByText('All OFF')).not.toBeDisabled();
+  });
+
+  it('disables "All OFF" when all controllable devices are already off', () => {
+    render(
+      <GroupBulkControl
+        devices={[makeDevice('192.168.1.1', 'off'), makeDevice('192.168.1.2', 'off'), makeDevice('192.168.1.3', 'on', false)]}
+        onPropertyChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText('All OFF')).toBeDisabled();
+    expect(screen.getByText('All ON')).not.toBeDisabled();
+  });
+
+  it('enables both buttons when controllable devices are mixed on/off', () => {
+    render(
+      <GroupBulkControl
+        devices={[makeDevice('192.168.1.1', 'on'), makeDevice('192.168.1.2', 'off')]}
+        onPropertyChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText('All ON')).not.toBeDisabled();
+    expect(screen.getByText('All OFF')).not.toBeDisabled();
   });
 });

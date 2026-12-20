@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Power, PowerOff } from 'lucide-react';
-import { isOperationStatusSettable } from '@/libs/propertyHelper';
+import { isOperationStatusSettable, isDeviceOperational } from '@/libs/propertyHelper';
 import { generateLogEntryId } from '@/libs/idHelper';
 import { getCurrentLocale } from '@/libs/languageHelper';
 import type { Device, PropertyValue } from '@/hooks/types';
@@ -41,6 +41,14 @@ const BULK_CONTROL_MESSAGES = {
     no_controllable_devices: {
       en: 'No controllable devices',
       ja: '操作可能なデバイスがありません'
+    },
+    already_all_on: {
+      en: 'All devices are already ON',
+      ja: 'すべてのデバイスがすでにONです'
+    },
+    already_all_off: {
+      en: 'All devices are already OFF',
+      ja: 'すべてのデバイスがすでにOFFです'
     }
   },
   button_label: {
@@ -66,6 +74,8 @@ export function GroupBulkControl({ devices, onPropertyChange, addLogEntry }: Gro
   );
 
   const hasControllableDevices = controllableDevices.length > 0;
+  const isAllOn = hasControllableDevices && controllableDevices.every(device => isDeviceOperational(device));
+  const isAllOff = hasControllableDevices && controllableDevices.every(device => !isDeviceOperational(device));
 
   const handleBulkPowerControl = async (powerState: 'on' | 'off') => {
     // Use ref for robust race condition protection
@@ -135,9 +145,11 @@ export function GroupBulkControl({ devices, onPropertyChange, addLogEntry }: Gro
 
   const locale = getCurrentLocale();
 
-  const getButtonTitle = () => {
+  const getButtonTitle = (powerState: 'on' | 'off') => {
     if (isOperating) return BULK_CONTROL_MESSAGES.tooltip.operating[locale];
     if (!hasControllableDevices) return BULK_CONTROL_MESSAGES.tooltip.no_controllable_devices[locale];
+    if (powerState === 'on' && isAllOn) return BULK_CONTROL_MESSAGES.tooltip.already_all_on[locale];
+    if (powerState === 'off' && isAllOff) return BULK_CONTROL_MESSAGES.tooltip.already_all_off[locale];
     return undefined;
   };
 
@@ -145,24 +157,24 @@ export function GroupBulkControl({ devices, onPropertyChange, addLogEntry }: Gro
     <>
       <Button
         onClick={() => handleBulkPowerControl('on')}
-        disabled={!hasControllableDevices || isOperating}
+        disabled={!hasControllableDevices || isOperating || isAllOn}
         variant="outline"
         size="sm"
         className="flex items-center gap-2"
         aria-label={BULK_CONTROL_MESSAGES.button_label.all_on[locale]}
-        title={getButtonTitle()}
+        title={getButtonTitle('on')}
       >
         <Power className="h-4 w-4" />
         {BULK_CONTROL_MESSAGES.button_label.all_on[locale]}
       </Button>
       <Button
         onClick={() => handleBulkPowerControl('off')}
-        disabled={!hasControllableDevices || isOperating}
+        disabled={!hasControllableDevices || isOperating || isAllOff}
         variant="outline"
         size="sm"
         className="flex items-center gap-2"
         aria-label={BULK_CONTROL_MESSAGES.button_label.all_off[locale]}
-        title={getButtonTitle()}
+        title={getButtonTitle('off')}
       >
         <PowerOff className="h-4 w-4" />
         {BULK_CONTROL_MESSAGES.button_label.all_off[locale]}
