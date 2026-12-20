@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   isPropertySettable,
   isDeviceOperational,
+  getOperationStatus,
   isDeviceFaulty,
   decodePropertyMap,
   decodeInstanceList,
@@ -124,6 +125,34 @@ describe('propertyHelper', () => {
       expect(isPropertySettable('B3', device)).toBe(true);
       expect(isPropertySettable('FF', device)).toBe(true);
       expect(isPropertySettable('80', device)).toBe(false);
+    });
+  });
+
+  describe('getOperationStatus', () => {
+    const makeDevice = (props: Device['properties']): Device => ({
+      id: 'test',
+      ip: '192.168.1.100',
+      eoj: '0130:1',
+      name: 'Test Device',
+      lastSeen: new Date().toISOString(),
+      properties: props
+    });
+
+    it('returns on/off from string value', () => {
+      expect(getOperationStatus(makeDevice({ '80': { string: 'on' } }))).toBe('on');
+      expect(getOperationStatus(makeDevice({ '80': { string: 'OFF' } }))).toBe('off');
+    });
+
+    it('returns on/off from EDT value', () => {
+      expect(getOperationStatus(makeDevice({ '80': { EDT: 'MA==' } }))).toBe('on'); // 0x30
+      expect(getOperationStatus(makeDevice({ '80': { EDT: 'MQ==' } }))).toBe('off'); // 0x31
+    });
+
+    it('returns undefined when status is unknown', () => {
+      expect(getOperationStatus(makeDevice({}))).toBeUndefined();
+      expect(getOperationStatus(makeDevice({ '80': { string: 'unknown' } }))).toBeUndefined();
+      expect(getOperationStatus(makeDevice({ '80': { EDT: 'Mg==' } }))).toBeUndefined(); // 0x32
+      expect(getOperationStatus(makeDevice({ '80': { EDT: '!!!' } }))).toBeUndefined();
     });
   });
 
