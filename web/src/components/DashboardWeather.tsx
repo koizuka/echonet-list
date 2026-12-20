@@ -37,8 +37,10 @@ export function DashboardWeather() {
           delay = 5 * minute;
         } else if (response.status === 200) {
           const data = await response.json() as Report;
-          const remaining = Date.parse(data.observed) + 30 * minute - Date.now();
-          if (!signal.aborted && remaining > 0 && remaining <= 30 * minute) {
+          const serverTime = Date.parse(response.headers.get('Date') ?? '');
+          const now = Number.isFinite(serverTime) ? serverTime : Date.now();
+          const remaining = Math.min(30 * minute, Date.parse(data.observed) + 30 * minute - now);
+          if (!signal.aborted && remaining > 0) {
             clearTimeout(expiry);
             setReport(data);
             expiry = setTimeout(() => setReport(null), remaining);
