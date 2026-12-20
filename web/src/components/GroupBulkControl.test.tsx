@@ -375,7 +375,9 @@ describe('GroupBulkControl', () => {
     );
     expect(screen.getByText('All OFF')).toBeDisabled();
     expect(screen.getByText('All ON')).not.toBeDisabled();
-    expect(screen.getByText('All OFF').closest('[title]')).toHaveAttribute('title', 'All devices are already OFF');
+    const offButton = screen.getByRole('button', { name: 'All OFF' });
+    expect(offButton).toHaveAccessibleDescription('All devices are already OFF');
+    expect(offButton.parentElement).toHaveAttribute('title', 'All devices are already OFF');
   });
 
   it('keeps both buttons enabled when a controllable device has unknown status', () => {
