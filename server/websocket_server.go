@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"echonet-list/client"
+	"echonet-list/config"
 	"echonet-list/echonet_lite"
 	"echonet-list/echonet_lite/handler"
 	"echonet-list/protocol"
@@ -61,6 +62,7 @@ type StartOptions struct {
 	// HTTPサーバーの設定
 	HTTPEnabled bool
 	HTTPWebRoot string
+	Weather     config.WeatherConfig
 }
 
 // setOperationTracker tracks a recent SET operation for duplicate detection.

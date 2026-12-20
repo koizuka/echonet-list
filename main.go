@@ -192,6 +192,7 @@ func main() {
 			PeriodicUpdateInterval: updateInterval,
 			ForcedUpdateInterval:   forcedUpdateInterval,
 			HTTPEnabled:            cfg.HTTPServer.Enabled,
+			Weather:                cfg.Weather,
 			HTTPWebRoot:            cfg.HTTPServer.WebRoot,
 		}
 
