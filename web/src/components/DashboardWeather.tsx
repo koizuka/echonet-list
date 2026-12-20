@@ -23,20 +23,39 @@ export function DashboardWeather() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    let expiry: ReturnType<typeof setTimeout>;
+    const minute = 60_000;
     async function refresh() {
+      let delay = minute;
       try {
         const response = await fetch('/api/weather', { signal });
-        const data: Report | null = response.status === 200 ? await response.json() as Report : null;
-        if (!signal.aborted) setReport(data);
+        if (signal.aborted) return;
+        if (response.status === 204) {
+          clearTimeout(expiry);
+          setReport(null);
+          delay = 5 * minute;
+        } else if (response.status === 200) {
+          const data = await response.json() as Report;
+          const remaining = Date.parse(data.observed) + 30 * minute - Date.now();
+          if (!signal.aborted && remaining > 0 && remaining <= 30 * minute) {
+            clearTimeout(expiry);
+            setReport(data);
+            expiry = setTimeout(() => setReport(null), remaining);
+            delay = Math.min(5 * minute, remaining);
+          }
+        }
       } catch {
-        if (!signal.aborted) setReport(null);
+        // Keep the last observation until its independent expiry timer fires.
+      } finally {
+        if (!signal.aborted) timer = setTimeout(() => void refresh(), delay);
       }
     }
     void refresh();
-    const timer = setInterval(() => void refresh(), 300_000);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      clearTimeout(timer);
+      clearTimeout(expiry);
     };
   }, []);
 
@@ -61,6 +80,7 @@ export function DashboardWeather() {
           {temperature == null ? '—' : temperature.toFixed(1)}°C
         </span>
         <span className="flex items-center gap-0.5 text-foreground">
+          <span className="sr-only">{ja ? '湿度' : 'Humidity'}</span>
           <Droplet size={13} aria-hidden="true" className="text-sky-600 dark:text-sky-400" />
           {humidity ?? '—'}%
         </span>

@@ -120,28 +120,46 @@ func loadWeather(cfg config.WeatherConfig, now time.Time) weatherReport {
 	return w
 }
 
+type weatherCache struct {
+	mu         sync.Mutex
+	next       time.Time
+	refreshing bool
+	report     weatherReport
+}
+
+func (c *weatherCache) get(now time.Time, load func() weatherReport) weatherReport {
+	c.mu.Lock()
+	if c.refreshing || now.Before(c.next) {
+		defer c.mu.Unlock()
+		return c.report
+	}
+	c.refreshing = true
+	c.mu.Unlock()
+
+	fresh := load()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.refreshing = false
+	c.next = now.Add(time.Minute)
+	if !fresh.Observed.IsZero() && !fresh.Observed.Before(c.report.Observed) {
+		c.report = fresh
+		c.next = now.Add(5 * time.Minute)
+	}
+	return c.report
+}
+
 func weatherHandler(cfg config.WeatherConfig) http.HandlerFunc {
-	var mu sync.Mutex
-	var next time.Time
-	var report weatherReport
+	var cache weatherCache
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if cfg.Station == "" {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		mu.Lock()
 		now := time.Now().In(japanTime)
-		if !now.Before(next) {
-			report = loadWeather(cfg, now)
-			next = now.Add(5 * time.Minute)
-			if report.Observed.IsZero() {
-				next = now.Add(time.Minute)
-			}
-		}
-		data := report
-		mu.Unlock()
-		if now.Sub(data.Observed) > 30*time.Minute {
+		data := cache.get(now, func() weatherReport { return loadWeather(cfg, now) })
+		if time.Since(data.Observed) > 30*time.Minute {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}

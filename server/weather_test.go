@@ -22,7 +22,7 @@ func TestWeatherObservation(t *testing.T) {
 	now := time.Date(2026, 1, 2, 0, 22, 0, 0, japanTime)
 	var w weatherReport
 	w.observe(rows, now)
-	if w.Observed.Minute() != 10 || *w.Temperature != 0 || *w.Humidity != 100 {
+	if !w.Observed.Equal(time.Date(2026, 1, 2, 0, 10, 0, 0, japanTime)) || *w.Temperature != 0 || *w.Humidity != 100 {
 		t.Fatalf("%+v", w)
 	}
 	var stale weatherReport
@@ -49,5 +49,43 @@ func TestWeatherDisabled(t *testing.T) {
 	weatherHandler(config.WeatherConfig{})(w, httptest.NewRequest("GET", "/api/weather", nil))
 	if w.Code != 204 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestWeatherCacheDuringFailedRefresh(t *testing.T) {
+	now := time.Now()
+	var cache weatherCache
+	old := weatherReport{Observed: now}
+	cache.get(now, func() weatherReport { return old })
+	at := now.Add(5 * time.Minute)
+	started, release := make(chan struct{}), make(chan struct{})
+	done := make(chan weatherReport, 1)
+	go func() {
+		done <- cache.get(at, func() weatherReport {
+			close(started)
+			<-release
+			return weatherReport{}
+		})
+	}()
+	<-started
+	read := make(chan weatherReport, 1)
+	go func() {
+		read <- cache.get(at, func() weatherReport { t.Error("duplicate refresh"); return weatherReport{} })
+	}()
+	select {
+	case got := <-read:
+		if got != old {
+			t.Error("missing cached observation")
+		}
+	case <-time.After(time.Second):
+		t.Error("reader blocked on refresh")
+	}
+	close(release)
+	if <-done != old {
+		t.Error("failed refresh discarded observation")
+	}
+	retry := at.Add(time.Minute)
+	if got := cache.get(retry, func() weatherReport { return weatherReport{Observed: retry} }); got.Observed != retry {
+		t.Error("missing retry")
 	}
 }

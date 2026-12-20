@@ -40,6 +40,7 @@ export default defineConfig({
     proxy: {
       '/api/weather': {
         target: new URL(wsUrl.replace(/^ws/, 'http')).origin,
+        changeOrigin: true,
         secure: false,
       },
     },

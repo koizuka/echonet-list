@@ -46,6 +46,12 @@ key_file = "certs/localhost+2-key.pem"
 enabled = false
 addr = "wss://localhost:8080/ws"  # TLS無効時はws://を使用
 
+[weather]
+# station = "44132"
+# name = "東京"
+# office = "130000"
+# area = "130010"
+
 # HTTP Server設定（WebSocketと統合）
 [http_server]
 enabled = false
@@ -105,6 +111,10 @@ modern browsers, keep TLS enabled and generate certificates with mkcert (see
 - `host`: Server hostname (default: "localhost")
 - `port`: Server port (default: 8080)
 - `web_root`: Web root directory for static files (default: "web/bundle")
+
+#### Dashboard weather (`[weather]`)
+
+Set `station` and `name` for observations and `office` and `area` for forecasts. See [Dashboard weather](#dashboard-weather) for codes and setup.
 
 #### Device History (`[history]`)
 

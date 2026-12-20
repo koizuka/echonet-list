@@ -30,7 +30,16 @@ interface DashboardTabContentProps {
   onSelectTab?: (tabId: string) => void;
 }
 
-export function DashboardTabContent({
+export function DashboardTabContent(props: DashboardTabContentProps) {
+  return (
+    <TooltipProvider delayDuration={300}>
+      <DashboardWeather />
+      <DashboardDevices {...props} />
+    </TooltipProvider>
+  );
+}
+
+function DashboardDevices({
   devices,
   aliases,
   propertyDescriptions,
@@ -58,18 +67,13 @@ export function DashboardTabContent({
 
   if (locationIds.length === 0) {
     return (
-      <>
-        <DashboardWeather />
-        <div className="text-center text-muted-foreground py-8" data-testid="dashboard-empty">
-          {texts.noDevices}
-        </div>
-      </>
+      <div className="text-center text-muted-foreground py-8" data-testid="dashboard-empty">
+        {texts.noDevices}
+      </div>
     );
   }
 
   return (
-    <TooltipProvider delayDuration={300}>
-      <DashboardWeather />
       <div
         className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start pb-16 safe-area-bottom"
         data-testid="dashboard-content"
@@ -179,6 +183,5 @@ export function DashboardTabContent({
           );
         })}
       </div>
-    </TooltipProvider>
   );
 }
