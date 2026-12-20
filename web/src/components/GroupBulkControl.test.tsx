@@ -359,8 +359,11 @@ describe('GroupBulkControl', () => {
     expect(screen.getByText('All ON')).toBeDisabled();
     expect(screen.getByText('All OFF')).not.toBeDisabled();
     // Tooltip is on a hoverable wrapper because disabled buttons have pointer-events: none
-    expect(screen.getByText('All ON').closest('[title]')).toHaveAttribute('title', 'All devices are already ON');
-    expect(screen.getByText('All ON').closest('[title]')).not.toBe(screen.getByText('All ON'));
+    const onButton = screen.getByRole('button', { name: 'All ON' });
+    // Button keeps title for its accessible description
+    expect(onButton).toHaveAccessibleDescription('All devices are already ON');
+    // Wrapper also has title so the tooltip shows on hover
+    expect(onButton.parentElement).toHaveAttribute('title', 'All devices are already ON');
   });
 
   it('disables "All OFF" when all controllable devices are already off', () => {

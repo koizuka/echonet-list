@@ -156,7 +156,7 @@ export function GroupBulkControl({ devices, onPropertyChange, addLogEntry }: Gro
 
   return (
     <>
-      {/* title is on the wrapper: disabled buttons have pointer-events: none */}
+      {/* title is also on the wrapper: disabled buttons have pointer-events: none, so hover lands on the span. The button keeps it for its accessible description. */}
       <span className="inline-flex" title={getButtonTitle('on')}>
         <Button
           onClick={() => handleBulkPowerControl('on')}
@@ -165,6 +165,7 @@ export function GroupBulkControl({ devices, onPropertyChange, addLogEntry }: Gro
           size="sm"
           className="flex items-center gap-2"
           aria-label={BULK_CONTROL_MESSAGES.button_label.all_on[locale]}
+          title={getButtonTitle('on')}
         >
           <Power className="h-4 w-4" />
           {BULK_CONTROL_MESSAGES.button_label.all_on[locale]}
@@ -178,6 +179,7 @@ export function GroupBulkControl({ devices, onPropertyChange, addLogEntry }: Gro
           size="sm"
           className="flex items-center gap-2"
           aria-label={BULK_CONTROL_MESSAGES.button_label.all_off[locale]}
+          title={getButtonTitle('off')}
         >
           <PowerOff className="h-4 w-4" />
           {BULK_CONTROL_MESSAGES.button_label.all_off[locale]}
