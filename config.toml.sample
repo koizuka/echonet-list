@@ -61,3 +61,10 @@ pid_file = ""
 #     Linux: /var/log/echonet-list.log
 #     macOS: /usr/local/var/log/echonet-list.log
 #   - SIGHUP シグナルでログローテーションが実行されます
+
+# 気象庁アメダス観測地点と府県予報区・一次細分区域。station 未指定で非表示。
+[weather]
+# station = "44132"
+# name = "東京"
+# office = "130000"
+# area = "130010"

@@ -206,6 +206,7 @@ func (t *DefaultWebSocketTransport) SetupStaticFileServer(webRoot string) error 
 
 // Start はWebSocketサーバーを起動する
 func (t *DefaultWebSocketTransport) Start(options StartOptions) error {
+	t.server.Handler.(*http.ServeMux).Handle("GET /api/weather", weatherHandler(options.Weather))
 	// 先にリスナーをバインド
 	listener, err := net.Listen("tcp", t.server.Addr)
 	if err != nil {

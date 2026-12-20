@@ -1,4 +1,5 @@
 import React from 'react';
+import { DashboardWeather } from './DashboardWeather';
 import { DashboardCard } from './DashboardCard';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getDashboardDevicesGroupedByLocation, getLocationDisplayName, sortLocationIds, splitLocationsBySepar } from '@/libs/locationHelper';
@@ -57,14 +58,18 @@ export function DashboardTabContent({
 
   if (locationIds.length === 0) {
     return (
-      <div className="text-center text-muted-foreground py-8" data-testid="dashboard-empty">
-        {texts.noDevices}
-      </div>
+      <>
+        <DashboardWeather />
+        <div className="text-center text-muted-foreground py-8" data-testid="dashboard-empty">
+          {texts.noDevices}
+        </div>
+      </>
     );
   }
 
   return (
     <TooltipProvider delayDuration={300}>
+      <DashboardWeather />
       <div
         className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start pb-16 safe-area-bottom"
         data-testid="dashboard-content"

@@ -227,3 +227,19 @@ Settings are applied in the following priority order (highest to lowest):
 3. Built-in defaults
 
 For example, if both `-debug` flag and `debug = false` in config file are present, debug mode will be enabled (command line takes precedence).
+
+## Dashboard weather
+
+To enable the compact weather row, set the following values in `config.toml` and restart the server. This example uses Tokyo and the Tokyo region.
+
+```toml
+[weather]
+station = "44132"
+name = "東京"
+office = "130000"
+area = "130010"
+```
+
+Choose a station with temperature and humidity from the [JMA station list](https://www.jma.go.jp/bosai/amedas/const/amedastable.json). Set `name` to its display label. In the [JMA area list](https://www.jma.go.jp/bosai/common/const/area.json), use the office code from `offices` and its forecast area code from `class10s`. Keep codes quoted to preserve leading zeros.
+
+The icon summarizes today's regional forecast. Tap the row for the full Japanese forecast text. Temperature, humidity and time (JST) come from the station. Omit the forecast codes for observations alone, or omit `station` to disable the row. The server needs HTTPS access to www.jma.go.jp. No API key is required. If using a reverse proxy, route `/api/weather` to the same server as `/ws`.

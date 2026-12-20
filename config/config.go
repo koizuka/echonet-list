@@ -54,10 +54,18 @@ func getDefaultDaemonLogFile() string {
 	}
 }
 
+type WeatherConfig struct {
+	Station string `toml:"station"`
+	Name    string `toml:"name"`
+	Office  string `toml:"office"`
+	Area    string `toml:"area"`
+}
+
 // Config はアプリケーション全体の設定を表す
 type Config struct {
-	Debug bool `toml:"debug"`
-	Log   struct {
+	Weather WeatherConfig `toml:"weather"`
+	Debug   bool          `toml:"debug"`
+	Log     struct {
 		Filename string `toml:"filename"`
 	} `toml:"log"`
 	History struct {
