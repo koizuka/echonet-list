@@ -115,7 +115,7 @@ modern browsers, keep TLS enabled and generate certificates with mkcert (see
 #### Dashboard weather (`[weather]`)
 
 - `station` — AMeDAS station code. An empty or omitted value disables the row.
-- `name` — Optional display label for the station.
+- `name` — Optional display label. Defaults to the station code.
 - `office` — JMA forecast office code. Required only for forecasts.
 - `area` — Forecast area code within the office. Required only for forecasts.
 

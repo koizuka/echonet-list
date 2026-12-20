@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"echonet-list/config"
 	"encoding/json"
 	"fmt"
@@ -91,7 +92,7 @@ func jmaJSON(path string, dst any) error {
 }
 
 func loadWeather(cfg config.WeatherConfig, now time.Time) weatherReport {
-	w := weatherReport{Name: cfg.Name}
+	w := weatherReport{Name: cmp.Or(cfg.Name, cfg.Station)}
 	// Point files cover three hours. At a boundary the new file may not exist yet.
 	block := now.In(japanTime).Truncate(3 * time.Hour)
 	for _, at := range []time.Time{block, block.Add(-3 * time.Hour)} {

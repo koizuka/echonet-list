@@ -5,7 +5,7 @@ import { DashboardWeather } from './DashboardWeather';
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 it('shows a single summary with JST observations and a separate forecast despite browser clock skew', async () => {
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T21:10:00Z'));
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T23:00:00Z'));
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
     name: 'Test', temperature: 0, humidity: 85,
     observed: '2026-01-01T22:10:00Z', forecast: '晴れ',
