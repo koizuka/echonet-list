@@ -265,18 +265,21 @@ export function shouldShowHexViewer(
 }
 
 /**
- * Checks if device is operational (EPC 0x80 Operation Status is on)
- * Returns true if operation status is on, false otherwise
+ * Gets the operation status (EPC 0x80) of a device.
+ * Returns 'on' / 'off' when known, or undefined when missing or unrecognized.
  */
-export function isDeviceOperational(device: Device): boolean {
+export function getOperationStatus(device: Device): 'on' | 'off' | undefined {
   const operationStatus = device.properties['80'];
   if (!operationStatus) {
-    return false;
+    return undefined;
   }
 
-  // Check if the string value indicates "on"
   if (operationStatus.string) {
-    return operationStatus.string.toLowerCase() === 'on';
+    const value = operationStatus.string.toLowerCase();
+    if (value === 'on' || value === 'off') {
+      return value;
+    }
+    return undefined;
   }
 
   // Check by EDT value (0x30 = on, 0x31 = off for most devices)
@@ -285,14 +288,23 @@ export function isDeviceOperational(device: Device): boolean {
       const edtBytes = atob(operationStatus.EDT);
       if (edtBytes.length > 0) {
         const statusByte = edtBytes.charCodeAt(0);
-        return statusByte === 0x30; // 0x30 = on
+        if (statusByte === 0x30) return 'on';
+        if (statusByte === 0x31) return 'off';
       }
     } catch {
       // Ignore decode errors
     }
   }
 
-  return false;
+  return undefined;
+}
+
+/**
+ * Checks if device is operational (EPC 0x80 Operation Status is on)
+ * Returns true if operation status is on, false otherwise
+ */
+export function isDeviceOperational(device: Device): boolean {
+  return getOperationStatus(device) === 'on';
 }
 
 /**

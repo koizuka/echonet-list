@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Power, PowerOff } from 'lucide-react';
-import { isOperationStatusSettable, isDeviceOperational } from '@/libs/propertyHelper';
+import { isOperationStatusSettable, getOperationStatus } from '@/libs/propertyHelper';
 import { generateLogEntryId } from '@/libs/idHelper';
 import { getCurrentLocale } from '@/libs/languageHelper';
 import type { Device, PropertyValue } from '@/hooks/types';
@@ -74,8 +74,9 @@ export function GroupBulkControl({ devices, onPropertyChange, addLogEntry }: Gro
   );
 
   const hasControllableDevices = controllableDevices.length > 0;
-  const isAllOn = hasControllableDevices && controllableDevices.every(device => isDeviceOperational(device));
-  const isAllOff = hasControllableDevices && controllableDevices.every(device => !isDeviceOperational(device));
+  // Devices with unknown status count as neither on nor off, so both buttons stay enabled
+  const isAllOn = hasControllableDevices && controllableDevices.every(device => getOperationStatus(device) === 'on');
+  const isAllOff = hasControllableDevices && controllableDevices.every(device => getOperationStatus(device) === 'off');
 
   const handleBulkPowerControl = async (powerState: 'on' | 'off') => {
     // Use ref for robust race condition protection
@@ -155,30 +156,33 @@ export function GroupBulkControl({ devices, onPropertyChange, addLogEntry }: Gro
 
   return (
     <>
-      <Button
-        onClick={() => handleBulkPowerControl('on')}
-        disabled={!hasControllableDevices || isOperating || isAllOn}
-        variant="outline"
-        size="sm"
-        className="flex items-center gap-2"
-        aria-label={BULK_CONTROL_MESSAGES.button_label.all_on[locale]}
-        title={getButtonTitle('on')}
-      >
-        <Power className="h-4 w-4" />
-        {BULK_CONTROL_MESSAGES.button_label.all_on[locale]}
-      </Button>
-      <Button
-        onClick={() => handleBulkPowerControl('off')}
-        disabled={!hasControllableDevices || isOperating || isAllOff}
-        variant="outline"
-        size="sm"
-        className="flex items-center gap-2"
-        aria-label={BULK_CONTROL_MESSAGES.button_label.all_off[locale]}
-        title={getButtonTitle('off')}
-      >
-        <PowerOff className="h-4 w-4" />
-        {BULK_CONTROL_MESSAGES.button_label.all_off[locale]}
-      </Button>
+      {/* title is on the wrapper: disabled buttons have pointer-events: none */}
+      <span className="inline-flex" title={getButtonTitle('on')}>
+        <Button
+          onClick={() => handleBulkPowerControl('on')}
+          disabled={!hasControllableDevices || isOperating || isAllOn}
+          variant="outline"
+          size="sm"
+          className="flex items-center gap-2"
+          aria-label={BULK_CONTROL_MESSAGES.button_label.all_on[locale]}
+        >
+          <Power className="h-4 w-4" />
+          {BULK_CONTROL_MESSAGES.button_label.all_on[locale]}
+        </Button>
+      </span>
+      <span className="inline-flex" title={getButtonTitle('off')}>
+        <Button
+          onClick={() => handleBulkPowerControl('off')}
+          disabled={!hasControllableDevices || isOperating || isAllOff}
+          variant="outline"
+          size="sm"
+          className="flex items-center gap-2"
+          aria-label={BULK_CONTROL_MESSAGES.button_label.all_off[locale]}
+        >
+          <PowerOff className="h-4 w-4" />
+          {BULK_CONTROL_MESSAGES.button_label.all_off[locale]}
+        </Button>
+      </span>
     </>
   );
 }

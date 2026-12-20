@@ -358,6 +358,9 @@ describe('GroupBulkControl', () => {
     );
     expect(screen.getByText('All ON')).toBeDisabled();
     expect(screen.getByText('All OFF')).not.toBeDisabled();
+    // Tooltip is on a hoverable wrapper because disabled buttons have pointer-events: none
+    expect(screen.getByText('All ON').closest('[title]')).toHaveAttribute('title', 'All devices are already ON');
+    expect(screen.getByText('All ON').closest('[title]')).not.toBe(screen.getByText('All ON'));
   });
 
   it('disables "All OFF" when all controllable devices are already off', () => {
@@ -368,6 +371,22 @@ describe('GroupBulkControl', () => {
       />
     );
     expect(screen.getByText('All OFF')).toBeDisabled();
+    expect(screen.getByText('All ON')).not.toBeDisabled();
+    expect(screen.getByText('All OFF').closest('[title]')).toHaveAttribute('title', 'All devices are already OFF');
+  });
+
+  it('keeps both buttons enabled when a controllable device has unknown status', () => {
+    const unknown: Device = {
+      ...makeDevice('192.168.1.9', 'off'),
+      properties: { '9E': { EDT: 'AYA=' } } // no 0x80 value yet
+    };
+    render(
+      <GroupBulkControl
+        devices={[makeDevice('192.168.1.1', 'off'), unknown]}
+        onPropertyChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText('All OFF')).not.toBeDisabled();
     expect(screen.getByText('All ON')).not.toBeDisabled();
   });
 
