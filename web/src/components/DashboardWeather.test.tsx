@@ -57,3 +57,17 @@ it('expires a cached observation while a refresh is pending', async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
   expect(container).toBeEmptyDOMElement();
 });
+
+it.each([
+  ['晴れ', 'text-amber-500'],
+  ['晴れ時々くもり', 'text-amber-500 [&>path:last-child]:stroke-slate-500'],
+  ['くもり', 'text-slate-500'],
+  ['くもり時々雨', 'text-blue-600'],
+  ['雪', 'text-cyan-500'],
+])('colors the forecast icon for %s', async (forecast, color) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    name: 'Test', temperature: 0, humidity: 85, observed: new Date().toISOString(), forecast,
+  })));
+  render(<DashboardWeather />);
+  expect(await screen.findByLabelText(forecast)).toHaveClass(color);
+});

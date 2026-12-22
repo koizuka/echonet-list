@@ -11,11 +11,17 @@ interface Report {
 }
 
 function ForecastIcon({ text }: { text: string }) {
-  const props = { size: 16, className: "text-primary", "aria-label": text };
-  if (/雪|みぞれ/.test(text)) return <CloudSnow {...props} />;
-  if (/雨/.test(text)) return <CloudRain {...props} />;
-  if (/晴/.test(text)) return /くもり|曇/.test(text) ? <CloudSun {...props} /> : <Sun {...props} />;
-  return <Cloud {...props} />;
+  const props = { size: 16, "aria-label": text };
+  if (/雪|みぞれ/.test(text)) return <CloudSnow {...props} className="text-cyan-500 dark:text-cyan-300" />;
+  if (/雨/.test(text)) return <CloudRain {...props} className="text-blue-600 dark:text-blue-400" />;
+  if (/晴/.test(text)) {
+    const sun = 'text-amber-500 dark:text-amber-400';
+    // The last path of CloudSun is the cloud; gray it out so only the sun is amber.
+    return /くもり|曇/.test(text)
+      ? <CloudSun {...props} className={`${sun} [&>path:last-child]:stroke-slate-500 dark:[&>path:last-child]:stroke-slate-400`} />
+      : <Sun {...props} className={sun} />;
+  }
+  return <Cloud {...props} className="text-slate-500 dark:text-slate-400" />;
 }
 
 export function DashboardWeather() {
