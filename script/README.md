@@ -57,6 +57,8 @@ Raspberry Pi での運用を想定した自動更新スクリプトです。git 
 
 サーバーとWeb UIのビルドを行います。引数により部分ビルドも可能です。
 
+Web UI のビルドで `npm` が PATH にない場合や Node.js が古い場合は、nvm（`$NVM_DIR`、`$XDG_CONFIG_HOME/nvm`、`~/.nvm` の順に探す）を自動で読み込みます。
+
 **機能:**
 
 - サーバーバイナリのビルド

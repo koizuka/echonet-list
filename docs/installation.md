@@ -4,7 +4,7 @@ This document replaces the old installation/daemon/how-to notes. Follow it for a
 
 ## Overview of the recommended flow
 
-1. Prepare a Linux host with `git`, Go 1.23+, Node.js 18+, and systemd.
+1. Prepare a Linux host with `git`, Go 1.23+, Node.js 22.12+ (24 recommended), and systemd.
 2. Clone this repository and build the release artifacts.
 3. Generate TLS material with `mkcert` so the Web UI/WebSocket endpoint can stay on HTTPS/WSS.
 4. Install the service via `script/install-systemd.sh`.
@@ -16,14 +16,24 @@ The sections below describe each step in more detail.
 ## 0. Requirements
 
 - Ubuntu/Debian/Raspberry Pi OS (systemd based) with outbound HTTPS access.
-- Packages: `git`, `build-essential`, `golang`, `nodejs`, `npm`, `mkcert`, `libnss3-tools`.
+- Packages: `git`, `build-essential`, `golang`, `mkcert`, `libnss3-tools`.
+- Node.js 22.12+ (24 recommended) with npm; see below.
 - A non-root user with sudo for build steps and root access for installation.
 - Optional but recommended: `mkcert` installed on your laptop as well to ease CA distribution.
 
 ```bash
 sudo apt update
-sudo apt install -y git build-essential golang nodejs npm mkcert libnss3-tools
+sudo apt install -y git build-essential golang mkcert libnss3-tools
 ```
+
+The `nodejs` package in many Debian/Ubuntu releases is too old to build the Web UI. Install [nvm](https://github.com/nvm-sh/nvm#installing-and-updating) as the build user, then:
+
+```bash
+nvm install 24
+nvm alias default 24
+```
+
+`script/build.sh` loads nvm by itself when it runs from a non-interactive shell (SSH command, systemd timer).
 
 ## 1. Clone the repository
 
