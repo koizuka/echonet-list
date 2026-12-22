@@ -50,7 +50,7 @@ By participating in this project, you agree to abide by our Code of Conduct:
 #### Development Setup
 
 1. Ensure you have Go 1.23+ installed
-2. For Web UI development, install Node.js 18+ and npm
+2. For Web UI development, install Node.js 22.12+ (24 recommended) and npm
 3. Install dependencies:
    ```bash
    # Go dependencies

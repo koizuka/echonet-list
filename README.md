@@ -63,7 +63,7 @@ authentication and keep HTTPS/WSS enabled there.
 ### Requirements
 
 - Go 1.23+
-- Node.js 18+ (only needed for the Web UI build/dev)
+- Node.js 22.12+ (24 recommended) (only needed for the Web UI build/dev)
 - Multicast-enabled local network (ECHONET Lite devices must be on the same L2 segment)
 
 ### First Run Notes

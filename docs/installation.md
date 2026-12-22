@@ -4,7 +4,7 @@ This document replaces the old installation/daemon/how-to notes. Follow it for a
 
 ## Overview of the recommended flow
 
-1. Prepare a Linux host with `git`, Go 1.23+, Node.js 18+, and systemd.
+1. Prepare a Linux host with `git`, Go 1.23+, Node.js 22.12+ (24 recommended), and systemd.
 2. Clone this repository and build the release artifacts.
 3. Generate TLS material with `mkcert` so the Web UI/WebSocket endpoint can stay on HTTPS/WSS.
 4. Install the service via `script/install-systemd.sh`.

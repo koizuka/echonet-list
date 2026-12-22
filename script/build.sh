@@ -32,6 +32,25 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 cd "$PROJECT_ROOT"
 
+# nvm は通常 .bashrc で読み込まれるため、SSH 経由のコマンド実行や systemd timer では
+# npm が PATH に入らない。見つからないときだけ nvm から読み込む
+ensure_npm() {
+    if command -v npm >/dev/null 2>&1; then
+        return
+    fi
+    local nvm_script="${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+    if [[ -s "$nvm_script" ]]; then
+        # nvm は set -e を想定していないので、|| で無効にして読み込む
+        # shellcheck source=/dev/null
+        . "$nvm_script" || true
+    fi
+    if ! command -v npm >/dev/null 2>&1; then
+        echo -e "${RED}npm が見つかりません。Node.js をインストールするか PATH を確認してください${NC}" >&2
+        exit 1
+    fi
+    echo "Using Node.js $(node -v)"
+}
+
 # Build server
 if [[ "$TARGET" == "server" || "$TARGET" == "all" ]]; then
     echo -e "\n${GREEN}Building Go server...${NC}"
@@ -42,6 +61,7 @@ fi
 # Build web UI
 if [[ "$TARGET" == "web" || "$TARGET" == "web-ui" || "$TARGET" == "all" ]]; then
     echo -e "\n${GREEN}Building Web UI...${NC}"
+    ensure_npm
     cd web
     npm ci
     npm run build
