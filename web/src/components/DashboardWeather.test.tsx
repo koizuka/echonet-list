@@ -60,7 +60,7 @@ it('expires a cached observation while a refresh is pending', async () => {
 
 it.each([
   ['晴れ', 'text-amber-500'],
-  ['晴れ時々くもり', 'text-amber-500'],
+  ['晴れ時々くもり', 'text-amber-500 [&>path:last-child]:stroke-slate-500'],
   ['くもり', 'text-slate-500'],
   ['くもり時々雨', 'text-blue-600'],
   ['雪', 'text-cyan-500'],
