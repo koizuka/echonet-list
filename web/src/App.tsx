@@ -590,7 +590,7 @@ function App() {
       </div>
 
       {/* Main Content */}
-      <div className="container mx-auto p-4">
+      <div className={cn("container mx-auto p-4", selectedTab === 'Dashboard' && "max-md:py-2")}>
         {Object.keys(echonet.devices).length === 0 ? (
           <Card>
             <CardContent className="pt-6">
@@ -607,7 +607,7 @@ function App() {
           </Card>
         ) : (
           <Tabs value={selectedTab} onValueChange={selectTab} className="w-full" data-testid="device-tabs">
-            <div className={cn("w-full mb-4", selectedTab === 'Dashboard' && "scroll-fade-right")}>
+            <div className={cn("w-full mb-4", selectedTab === 'Dashboard' && "scroll-fade-right max-md:mb-2")}>
               <TabsList className={cn(
                 "w-full h-auto p-2 bg-muted flex gap-2",
                 // Mobile scroll behavior:

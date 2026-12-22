@@ -75,7 +75,7 @@ function DashboardDevices({
 
   return (
       <div
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start pb-16 safe-area-bottom"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-1 md:gap-4 items-start pb-[env(safe-area-inset-bottom)] md:pb-16"
         data-testid="dashboard-content"
       >
         {locationGroups.map((group, groupIndex) => {
@@ -87,7 +87,7 @@ function DashboardDevices({
             const arranged = arrangeDashboardDevices(locationDevices);
             const firstIsPlaceholder = arranged.length > 0 && isPlaceholder(arranged[0]);
 
-            const locationLabelClassName = "text-sm font-semibold font-display text-muted-foreground/80 dark:text-foreground uppercase tracking-wide px-1 md:px-0 translate-y-1.5 md:translate-y-0";
+            const locationLabelClassName = "text-sm font-semibold font-display text-muted-foreground/80 dark:text-foreground uppercase tracking-wide px-1 md:px-0";
             const buttonLabel = texts.openTab(locationName);
             const locationLabel = onSelectTab ? (
               <button
@@ -125,14 +125,14 @@ function DashboardDevices({
                     - Placeholder span below: visible on mobile (md:hidden), hidden on PC
                     Only one is visible at a time based on viewport */}
                 <div
-                  className={cn("mb-2", firstIsPlaceholder && "hidden md:block")}
+                  className={cn("mb-1 translate-y-0.5 md:mb-2 md:translate-y-0", firstIsPlaceholder && "hidden md:block")}
                   data-testid={`location-label-pc-${locationId}`}
                 >
                   {locationLabel}
                 </div>
 
                 {/* Device grid within location */}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1 md:gap-y-2">
                   {arranged.map((item, itemIndex) => {
                     if (isPlaceholder(item)) {
                       // First placeholder: show label on mobile only, keep empty placeholder on PC
@@ -140,7 +140,7 @@ function DashboardDevices({
                         return (
                           <div
                             key={`label-${locationId}`}
-                            className="flex items-start"
+                            className="flex items-center"
                             data-testid={`location-label-mobile-${locationId}`}
                           >
                             <span className="md:hidden">{locationLabel}</span>
@@ -175,7 +175,7 @@ function DashboardDevices({
             <React.Fragment key={`group-${groupIndex}`}>
               {groupElements}
               {!isLastGroup && (
-                <div className="col-span-full my-2">
+                <div className="col-span-full my-0.5 md:my-2">
                   <div className="h-px bg-border" />
                 </div>
               )}
