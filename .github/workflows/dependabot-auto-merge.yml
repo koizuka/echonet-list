@@ -3,8 +3,7 @@ name: Dependabot auto-merge
 # Enable auto-merge on Dependabot PRs that only update build-time tooling
 # (TypeScript compiler, type definitions, linters, test tools), except
 # semver-major updates. These are fully verified by CI. A few low-risk
-# runtime libraries (lucide-react, tailwind-merge) and rollup (Vite's
-# bundler, pinned directly in package.json) are also allowed for
+# runtime libraries (lucide-react, tailwind-merge) are also allowed for
 # patch/minor updates because they bump often, as are Vite and its plugins
 # and postcss. Anything else that can change the built app (UI libraries,
 # Tailwind CSS) stays manual.
@@ -52,7 +51,7 @@ jobs:
           NAMES: ${{ steps.meta.outputs.dependency-names }}
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
         run: |
-          tooling='^(typescript|@types/.+|typescript-eslint|@typescript-eslint/.+|eslint|eslint-(plugin|config)-.+|@eslint/.+|globals|oxlint|oxlint-.+|oxfmt|@biomejs/.+|prettier|vitest|@vitest/.+|@testing-library/.+|jsdom|happy-dom|lucide-react|tailwind-merge|rollup|vite|@vitejs/.+|postcss|actions/(checkout|setup-go|setup-node|cache|github-script))$'
+          tooling='^(typescript|@types/.+|typescript-eslint|@typescript-eslint/.+|eslint|eslint-(plugin|config)-.+|@eslint/.+|globals|oxlint|oxlint-.+|oxfmt|@biomejs/.+|prettier|vitest|@vitest/.+|@testing-library/.+|jsdom|happy-dom|lucide-react|tailwind-merge|vite|@vitejs/.+|postcss|actions/(checkout|setup-go|setup-node|cache|github-script))$'
           ok=true
           [ -n "$NAMES" ] || ok=false
           IFS=',' read -ra names <<< "$NAMES"
