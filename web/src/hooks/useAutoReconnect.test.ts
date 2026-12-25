@@ -576,7 +576,7 @@ describe('useAutoReconnect', () => {
             delayMs: 2000,
           }),
         {
-          initialProps: { connectionState: 'disconnected' as ConnectionState },
+          initialProps: { connectionState: 'disconnected' },
         }
       );
 
@@ -1364,14 +1364,14 @@ describe('useAutoReconnect', () => {
       vi.mocked(isIOSSafari).mockReturnValue(true);
 
       const { rerender } = renderHook(
-        ({ connectionState }) =>
+        ({ connectionState }: { connectionState: ConnectionState }) =>
           useAutoReconnect({
             connectionState,
             connect: mockConnect,
             disconnect: mockDisconnect,
           }),
         {
-          initialProps: { connectionState: 'disconnected' as ConnectionState },
+          initialProps: { connectionState: 'disconnected' },
         }
       );
 
