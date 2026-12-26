@@ -19,7 +19,7 @@ Merge all safe dependabot PRs efficiently and automatically:
    - **Safe**: Patch/minor updates of known safe packages (see Safety criteria below)
    - **Needs review**: Major version updates, React updates, unknown packages
 
-3. **Ask user about non-safe PRs**: If there are major version updates or other risky PRs, ask user whether to include them
+3. **Ask user about non-safe PRs**: Read the `AI breaking-change check` comment that `dependabot-auto-merge.yml` posts on PRs it does not auto-merge (`gh pr view <PR#> --comments`) and include its verdict when asking. A PR gets one comment per update, so use only the latest one and check that it is about the version the PR currently proposes; if it is not, say there is no current verdict. It is advisory only. If there are major version updates or other risky PRs, ask user whether to include them
 
 4. **Create todo list**: Create a todo list with approved PRs to track progress
 
@@ -59,3 +59,4 @@ Skip or ask user about:
 - The `main` ruleset requires the `CI Summary` check but does **not** require branches to be up to date with `main` (`strict_required_status_checks_policy: false`). So PRs don't need to be merged one by one or have their branch updated before merging.
 - The trade-off: two PRs can each pass CI but break `main` in combination. That's why step 7 checks the `main` CI run.
 - `dependabot-auto-merge.yml` enables auto-merge with a GitHub App token (Dependabot secrets `AUTOMERGE_APP_CLIENT_ID` / `AUTOMERGE_APP_PRIVATE_KEY`) so the merge triggers CI on `main`. If the `Create GitHub App token` step fails (missing/invalid secrets, App not installed on this repo), the job fails and no auto-merge is enabled; a non-tooling update skips the step and also gets no auto-merge. Merges done with `GITHUB_TOKEN` never trigger push workflows, so don't switch back to it.
+- The `ai-review` job needs the Dependabot secret `CLAUDE_CODE_OAUTH_TOKEN` (valid for one year). If it is unset the job skips silently; if it has expired the job fails and no comment is posted. Renew it with `claude setup-token` and `gh secret set CLAUDE_CODE_OAUTH_TOKEN --app dependabot`.
