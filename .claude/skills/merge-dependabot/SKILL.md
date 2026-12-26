@@ -19,7 +19,7 @@ Merge all safe dependabot PRs efficiently and automatically:
    - **Safe**: Patch/minor updates of known safe packages (see Safety criteria below)
    - **Needs review**: Major version updates, React updates, unknown packages
 
-3. **Ask user about non-safe PRs**: Read the `AI breaking-change check` comment that `dependabot-auto-merge.yml` posts on PRs it does not auto-merge (`gh pr view <PR#> --comments`) and include its verdict when asking. It is advisory only. If there are major version updates or other risky PRs, ask user whether to include them
+3. **Ask user about non-safe PRs**: Read the `AI breaking-change check` comment that `dependabot-auto-merge.yml` posts on PRs it does not auto-merge (`gh pr view <PR#> --comments`) and include its verdict when asking. A PR gets one comment per update, so use only the latest one and check that it is about the version the PR currently proposes; if it is not, say there is no current verdict. It is advisory only. If there are major version updates or other risky PRs, ask user whether to include them
 
 4. **Create todo list**: Create a todo list with approved PRs to track progress
 
