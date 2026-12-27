@@ -157,13 +157,8 @@ func (c *UDPConnection) IsLocalIP(ip net.IP) bool {
 
 // Close はソケットを閉じます
 func (c *UDPConnection) Close() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
 	// ネットワーク監視を停止
-	if c.networkMonitor != nil {
-		c.stopNetworkMonitor()
-	}
+	c.stopNetworkMonitor()
 
 	return c.UdpConn.Close()
 }
@@ -239,7 +234,7 @@ func (c *UDPConnection) initNetworkMonitor(ctx context.Context) error {
 	}
 
 	// ネットワーク監視ループを開始
-	go c.networkMonitorLoop()
+	go c.networkMonitorLoop(c.networkMonitor)
 
 	slog.Info("ネットワーク監視が開始されました")
 
@@ -248,25 +243,24 @@ func (c *UDPConnection) initNetworkMonitor(ctx context.Context) error {
 
 // stopNetworkMonitor はネットワーク監視機能を停止します
 func (c *UDPConnection) stopNetworkMonitor() {
-	if c.networkMonitor != nil && c.networkMonitor.cancel != nil {
-		c.networkMonitor.cancel()
-		// goroutineの終了を待機
-		<-c.networkMonitor.done
-		c.networkMonitor = nil
-		slog.Info("ネットワーク監視が停止されました")
-	}
-}
-
-// networkMonitorLoop はネットワーク監視のメインループです
-func (c *UDPConnection) networkMonitorLoop() {
-	c.mu.RLock()
+	c.mu.Lock()
 	networkMonitor := c.networkMonitor
-	c.mu.RUnlock()
+	c.networkMonitor = nil
+	c.mu.Unlock()
 
 	if networkMonitor == nil {
 		return
 	}
 
+	networkMonitor.cancel()
+	// goroutineの終了を待機
+	// 監視 goroutine も c.mu を取得するため、ロックを保持したまま待つとデッドロックする
+	<-networkMonitor.done
+	slog.Info("ネットワーク監視が停止されました")
+}
+
+// networkMonitorLoop はネットワーク監視のメインループです
+func (c *UDPConnection) networkMonitorLoop(networkMonitor *NetworkMonitor) {
 	// 終了時にdoneチャンネルを必ずcloseする
 	defer close(networkMonitor.done)
 
