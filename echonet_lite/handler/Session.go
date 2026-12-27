@@ -555,6 +555,7 @@ func (s *Session) StartGetProperties(device echonet_lite.IPAndEOJ, EPCs []echone
 }
 
 // StartGetPropertiesWithRetry は、プロパティ取得を行い、タイムアウトした場合は go routineで再試行する
+// callback の FailedEPCs には、GetProperties と同じく、今回新たに失敗したものだけを渡す
 func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echonet_lite.IPAndEOJ, EPCs []echonet_lite.EPCType, callback GetPropertiesCallbackFunc) error {
 	desc := fmt.Sprintf("StartGetPropertiesWithRetry(%v, %v)", device, EPCs)
 
@@ -570,7 +571,7 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 			return CallbackFinished, nil // すでにタイムアウトで確定している
 		}
 		cancel()
-		_, err := callback(device, success, properties, FailedEPCs)
+		_, err := callback(device, success, properties, s.updateFailedEPCs(device, properties, FailedEPCs))
 		return CallbackFinished, err
 	})
 
@@ -709,6 +710,8 @@ type BroadcastResult struct {
 	Device   echonet_lite.IPAndEOJ
 	Response *echonet_lite.ECHONETLiteMessage
 	Error    error
+	// NewlyFailedEPCs は、応答はあったが取得を拒否された EPC のうち、今回新たに失敗したもの
+	NewlyFailedEPCs []echonet_lite.EPCType
 }
 
 // waitForResponseWithRetry は送信後の応答待ちと再送処理を行う
@@ -1009,7 +1012,8 @@ func (s *Session) GetPropertiesBroadcast(
 		result := &results[i]
 		if result.Response != nil {
 			// 共通処理を使用
-			success, successProperties, _ := s.processGetPropertiesResponse(result.Device, result.Response)
+			success, successProperties, failedEPCs := s.processGetPropertiesResponse(result.Device, result.Response)
+			result.NewlyFailedEPCs = failedEPCs
 
 			// 結果が空の場合はエラーとして扱う
 			if !success && len(successProperties) == 0 {
