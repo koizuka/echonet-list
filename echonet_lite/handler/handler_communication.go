@@ -972,14 +972,15 @@ func (h *CommunicationHandler) processBroadcastGroup(ctx context.Context, device
 	for _, result := range results {
 		deviceName := h.dataAccessor.DeviceStringWithAlias(result.Device)
 
+		// すべて拒否された場合は Error にもなるので、先に記録する
+		h.logRefusedEPCs(result.Device, result.NewlyFailedEPCs)
+
 		if result.Error != nil {
 			storeError(fmt.Errorf("%v のプロパティ取得に失敗: %w", deviceName, result.Error))
 			continue
 		}
 
 		if result.Response != nil {
-			h.logRefusedEPCs(result.Device, result.NewlyFailedEPCs)
-
 			// 成功したプロパティを分類
 			var successProperties Properties
 			for _, p := range result.Response.Properties {

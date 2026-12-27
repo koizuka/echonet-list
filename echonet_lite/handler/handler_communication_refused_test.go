@@ -145,6 +145,22 @@ func TestRefusedProperties_LoggedForBroadcast(t *testing.T) {
 	assertSingleRefusedInfo(t, logs)
 }
 
+// 一括更新で要求したすべてのプロパティが拒否された場合も、エラーとは別にログに残す
+func TestRefusedProperties_LoggedWhenBroadcastFullyRefused(t *testing.T) {
+	h, logs := newRefusingHandler(t)
+	onlyRefused := make(PropertyMap)
+	onlyRefused.Set(0x95)
+	h.dataAccessor.(*MockDataAccessorForUpdate).propertyMaps[refusedTestDevice.Key()] = onlyRefused
+
+	var mu sync.Mutex
+	var firstErr error
+	h.processBroadcastGroup(context.Background(), []IPAndEOJ{refusedTestDevice}, true, &mu, &firstErr)
+	if firstErr == nil {
+		t.Error("1つも取得できなければエラーになるはず")
+	}
+	assertSingleRefusedInfo(t, logs)
+}
+
 // 拒否されたプロパティが後で取得できたら記録から外し、再び拒否されたときに改めて通知する
 func TestSession_StartGetPropertiesWithRetry_ReportsNewlyFailedOnly(t *testing.T) {
 	h, _ := newRefusingHandler(t)
