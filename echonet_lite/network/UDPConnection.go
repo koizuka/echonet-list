@@ -20,6 +20,9 @@ type UDPConnection struct {
 	networkMonitor *NetworkMonitor
 }
 
+// networkMonitorStopTimeout は Close 時に監視 goroutine の終了を待つ上限です
+const networkMonitorStopTimeout = 1 * time.Second
+
 // NetworkMonitor はネットワークインターフェースの監視を行います
 type NetworkMonitor struct {
 	ctx          context.Context
@@ -255,8 +258,14 @@ func (c *UDPConnection) stopNetworkMonitor() {
 	networkMonitor.cancel()
 	// goroutineの終了を待機
 	// 監視 goroutine も c.mu を取得するため、ロックを保持したまま待つとデッドロックする
-	<-networkMonitor.done
-	slog.Info("ネットワーク監視が停止されました")
+	select {
+	case <-networkMonitor.done:
+		slog.Info("ネットワーク監視が停止されました")
+	case <-time.After(networkMonitorStopTimeout):
+		// net.Interfaces() などはキャンセルできない。goroutine はソケットを使わず、
+		// 呼び出しから戻り次第キャンセルを検知して終了するため、待たずに進めてよい
+		slog.Warn("ネットワーク監視の停止がタイムアウトしました", "timeout", networkMonitorStopTimeout)
+	}
 }
 
 // networkMonitorLoop はネットワーク監視のメインループです

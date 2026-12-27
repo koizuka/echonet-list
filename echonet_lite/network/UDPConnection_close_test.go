@@ -68,3 +68,16 @@ func TestCloseImmediatelyAfterMonitorStart(t *testing.T) {
 		closeWithTimeout(t, conn)
 	}
 }
+
+// 監視 goroutine がインターフェース取得で止まっていても Close が完了することを確認する
+func TestCloseReturnsWhenMonitorIsBlocked(t *testing.T) {
+	conn := newLoopbackConnection(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	// done を close しないことで、終了できない goroutine を再現する
+	conn.networkMonitor = &NetworkMonitor{ctx: ctx, cancel: cancel, done: make(chan struct{})}
+
+	closeWithTimeout(t, conn)
+	if ctx.Err() == nil {
+		t.Error("監視の context がキャンセルされていません")
+	}
+}
