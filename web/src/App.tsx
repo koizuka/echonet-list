@@ -562,7 +562,10 @@ function App() {
       <div className="sticky top-0 z-50 bg-background/70 backdrop-blur-md backdrop-saturate-150 border-b border-border/50 shadow-sm transition-all duration-200" style={{ willChange: 'transform' }}>
         <div className="container mx-auto px-4 py-2">
           <div className="flex justify-between items-center">
-            <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight bg-gradient-to-r from-primary to-teal-400 bg-clip-text text-transparent">ECHONET List</h1>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <img src="/favicon.svg" alt="" className="size-6 sm:size-8 shrink-0" />
+              <h1 className="text-xl sm:text-3xl font-bold font-display tracking-tight bg-gradient-to-r from-primary to-teal-400 bg-clip-text text-transparent">ECHONET List</h1>
+            </div>
             <div className="flex items-center gap-1 sm:gap-2">
               {/* Refresh All Offline Button */}
               <RefreshAllOfflineButton
