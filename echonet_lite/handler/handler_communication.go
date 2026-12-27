@@ -512,13 +512,10 @@ func (h *CommunicationHandler) onGetPropertyMap(device IPAndEOJ, success bool, p
 		h.ctx,
 		device,
 		forGet,
-		func(device IPAndEOJ, success bool, properties Properties, failedEPCs []EPCType) (CallbackCompleteStatus, error) {
-			if !success {
-				slog.Warn("プロパティ取得に失敗", "device", device, "failedEPCs", failedEPCs)
-			}
-
+		func(device IPAndEOJ, _ bool, properties Properties, failedEPCs []EPCType) (CallbackCompleteStatus, error) {
 			// プロパティを登録
 			h.dataAccessor.RegisterProperties(device, properties)
+			h.logRefusedEPCs(device, failedEPCs)
 
 			// デバイス情報を保存
 			h.dataAccessor.SaveDeviceInfo()
@@ -612,7 +609,7 @@ func (h *CommunicationHandler) GetProperties(device IPAndEOJ, EPCs []EPCType, sk
 		}
 	}
 
-	success, properties, failedEPCs, err := h.session.GetProperties(
+	_, properties, failedEPCs, err := h.session.GetProperties(
 		h.ctx,
 		device,
 		EPCs,
@@ -637,10 +634,7 @@ func (h *CommunicationHandler) GetProperties(device IPAndEOJ, EPCs []EPCType, sk
 	result.Device = device
 	result.Properties = properties
 
-	// 全体の成功/失敗を判定
-	if !success {
-		slog.Warn("一部のプロパティ取得に失敗", "device", device, "failed_epcs", failedEPCs)
-	}
+	h.logRefusedEPCs(device, failedEPCs)
 
 	return result, nil
 }
@@ -978,6 +972,9 @@ func (h *CommunicationHandler) processBroadcastGroup(ctx context.Context, device
 	for _, result := range results {
 		deviceName := h.dataAccessor.DeviceStringWithAlias(result.Device)
 
+		// すべて拒否された場合は Error にもなるので、先に記録する
+		h.logRefusedEPCs(result.Device, result.NewlyFailedEPCs)
+
 		if result.Error != nil {
 			storeError(fmt.Errorf("%v のプロパティ取得に失敗: %w", deviceName, result.Error))
 			continue
@@ -1061,7 +1058,7 @@ func (h *CommunicationHandler) processIndividualDevice(ctx context.Context, devi
 
 	// デバイスのアクティブマークはgoroutine開始時に既に実行済み
 
-	success, properties, failedEPCs, err := h.session.GetProperties(
+	_, properties, failedEPCs, err := h.session.GetProperties(
 		ctx,
 		device,
 		propMap.EPCs(),
@@ -1091,14 +1088,22 @@ func (h *CommunicationHandler) processIndividualDevice(ctx context.Context, devi
 		}
 	}
 
-	// 全体の成功/失敗を判定
-	if !success && len(failedEPCs) > 0 {
-		epcNames := make([]string, len(failedEPCs))
-		for i, epc := range failedEPCs {
-			epcNames[i] = epc.StringForClass(device.EOJ.ClassCode())
-		}
-		slog.Warn("プロパティ取得に失敗", "device", deviceName, "failed_epcs", epcNames)
+	h.logRefusedEPCs(device, failedEPCs)
+}
+
+// logRefusedEPCs は、応答はあったが取得を拒否された EPC を記録する。
+// GetPropertyMap で取得可能と申告していても、状態や機種によって拒否する機器があり、異常ではないので INFO とする。
+// newlyFailed には Session が返す「今回新たに失敗したもの」だけを渡すこと（同じ拒否が続く間は繰り返さない）
+func (h *CommunicationHandler) logRefusedEPCs(device IPAndEOJ, newlyFailed []EPCType) {
+	if len(newlyFailed) == 0 {
+		return
 	}
+	epcNames := make([]string, len(newlyFailed))
+	for i, epc := range newlyFailed {
+		epcNames[i] = epc.StringForClass(device.EOJ.ClassCode())
+	}
+	slog.Info("機器が一部のプロパティの取得を拒否しました",
+		"device", h.dataAccessor.DeviceStringWithAlias(device), "epcs", epcNames)
 }
 
 // validateEPCsInPropertyMap は、指定されたEPCがプロパティマップに含まれているかを確認する
