@@ -87,6 +87,14 @@ describe('App', () => {
     vi.mocked(getCurrentLocale).mockReturnValue('en');
   });
 
+  it('renders the app icon next to the title as a decorative image', () => {
+    render(<App />);
+    const header = screen.getByRole('heading', { name: 'ECHONET List' }).parentElement;
+    const icon = header?.querySelector('img');
+    expect(icon).toHaveAttribute('src', '/favicon.svg');
+    expect(icon).toHaveAttribute('alt', '');
+  });
+
   it('renders ECHONET List title', () => {
     render(<App />);
     expect(screen.getByText('ECHONET List')).toBeInTheDocument();
