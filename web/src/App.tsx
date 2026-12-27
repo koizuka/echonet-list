@@ -563,7 +563,7 @@ function App() {
         <div className="container mx-auto px-4 py-2">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <img src="/favicon.svg" alt="" className="size-6 sm:size-8 shrink-0" />
+              <img src="/favicon.svg" alt="" className="hidden min-[360px]:block size-6 sm:size-8 shrink-0" />
               <h1 className="text-xl sm:text-3xl font-bold font-display tracking-tight bg-gradient-to-r from-primary to-teal-400 bg-clip-text text-transparent">ECHONET List</h1>
             </div>
             <div className="flex items-center gap-1 sm:gap-2">
