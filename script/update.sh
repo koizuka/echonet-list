@@ -137,7 +137,11 @@ fi
 # バックアップ作成（全モード共通）
 BACKUP_DIR="${BACKUP_PREFIX}$(date +%Y%m%d-%H%M%S)"
 print_info "現在のファイルをバックアップしています: $BACKUP_DIR"
-mkdir -p "$BACKUP_DIR"
+# /tmp は誰でも書き込めるため、先回りして置かれたリンクなどを使わないよう、新規作成できたときだけ進む
+if ! mkdir "$BACKUP_DIR"; then
+    print_error "バックアップ用のディレクトリを作成できません: $BACKUP_DIR"
+    exit 1
+fi
 
 # サーバーバイナリのバックアップ（参照用、整合性確保のため）
 if [[ -f "$INSTALL_DIR/echonet-list" ]]; then
