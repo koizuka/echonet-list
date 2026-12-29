@@ -810,7 +810,7 @@ case 'device_added':
         {
           "timestamp": "2024-05-01T12:35:10.123Z",
           "epc": "B3",
-          "value": { "string": "24", "number": 24, "EDT": "GA==" },
+          "value": { "string": "24℃", "number": 24, "EDT": "GA==" },
           "origin": "notification",
           "settable": true
         }
