@@ -40,7 +40,7 @@ ECHONET Lite WebSocket サーバーは、多言語対応機能を提供してい
       "properties": {
         "80": {
           "description": "Operation status",
-          "aliases": { "on": "MzA=", "off": "MzE=" }
+          "aliases": { "on": "MA==", "off": "MQ==" }
         },
         "B0": {
           "description": "Illuminance level",
@@ -65,7 +65,7 @@ ECHONET Lite WebSocket サーバーは、多言語対応機能を提供してい
       "properties": {
         "80": {
           "description": "動作状態",
-          "aliases": { "on": "MzA=", "off": "MzE=" },
+          "aliases": { "on": "MA==", "off": "MQ==" },
           "aliasTranslations": { "on": "オン", "off": "オフ" }
         },
         "B0": {
