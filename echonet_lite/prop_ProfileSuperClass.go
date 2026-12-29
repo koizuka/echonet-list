@@ -347,7 +347,7 @@ func InstallationLocationAliasTranslations() map[string]map[string]string {
 	translations := make(map[string]map[string]string)
 
 	// 日本語翻訳
-	jaTranslations := map[string]string{
+	jaBaseNames := map[string]string{
 		"living": "リビング", "dining": "ダイニング", "kitchen": "キッチン",
 		"bathroom": "浴室", "lavatory": "トイレ", "washroom": "洗面所",
 		"passageway": "廊下", "room": "部屋", "staircase": "階段室",
@@ -357,12 +357,15 @@ func InstallationLocationAliasTranslations() map[string]map[string]string {
 	}
 
 	// 番号付きの場所も生成（例: living1, living2...）
-	for i := 1; i <= 7; i++ {
-		for enKey, jaValue := range jaTranslations {
-			if enKey != "unspecified" && enKey != "undetermined" {
-				keyWithNum := fmt.Sprintf("%s%d", enKey, i)
-				jaTranslations[keyWithNum] = fmt.Sprintf("%s %d", jaValue, i)
-			}
+	// range 中の map に追加すると追加分にも番号が付きうるため、結果は別の map に入れる
+	jaTranslations := make(map[string]string)
+	for enKey, jaValue := range jaBaseNames {
+		jaTranslations[enKey] = jaValue
+		if enKey == "unspecified" || enKey == "undetermined" {
+			continue
+		}
+		for i := 1; i <= 7; i++ {
+			jaTranslations[fmt.Sprintf("%s%d", enKey, i)] = fmt.Sprintf("%s %d", jaValue, i)
 		}
 	}
 
