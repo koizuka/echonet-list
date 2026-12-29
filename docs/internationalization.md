@@ -212,6 +212,7 @@ type PropertyDesc struct {
     Aliases               map[string][]byte            // 英語エイリアス
     AliasTranslations     map[string]map[string]string // 言語別エイリアス翻訳
     Decoder               PropertyDecoder              // デコーダ
+    // このほかに、プロパティ変更後の自動更新用フィールド（TriggerUpdate など）がある
 }
 
 // GetShortName は短縮名を取得します（未定義時は通常名にフォールバック）
@@ -415,6 +416,7 @@ type PropertyDesc struct {
     Aliases               map[string][]byte            // 英語エイリアス
     AliasTranslations     map[string]map[string]string // 言語別エイリアス翻訳
     Decoder               PropertyDecoder              // デコーダ
+    // このほかに、プロパティ変更後の自動更新用フィールド（TriggerUpdate など）がある
 }
 ```
 
