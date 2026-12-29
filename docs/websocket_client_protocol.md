@@ -198,7 +198,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
     },
     "groups": {
       "@living_room": ["013001:00000B:ABCDEF0123456789ABCDEF0123", "029101:000005:FEDCBA9876543210FEDCBA9876"], // 例
-      "@bedroom": ["013001:000008:FEDCBA9876543210ABCDEF012345"] // 例
+      "@bedroom": ["013001:000008:FEDCBA9876543210ABCDEF0123"] // 例
     },
     "locationSettings": {
       "aliases": {
