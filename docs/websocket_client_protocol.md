@@ -75,7 +75,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
   "id": "013001:00000B:ABCDEF0123456789ABCDEF012345", // GetIDString()で生成: EOJ.IDString():IdentificationNumber.String()
   "properties": {
     "80": { "EDT": "MA==", "string": "on" },  // EPC "80" (OperationStatus)
-    "B3": { "EDT": "GQ==", "string": "25", "number": 25 }   // EPC "B3" (温度設定)
+    "B3": { "EDT": "GQ==", "string": "25℃", "number": 25 }   // EPC "B3" (温度設定)
   },
   "lastSeen": "2023-04-01T12:34:56Z",
   "isOffline": false // オプション：デバイスがオフライン状態の場合のみ true が設定される
@@ -165,7 +165,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
         "id": "013001:00000B:ABCDEF0123456789ABCDEF012345", // 例
         "properties": {
           "80": { "EDT": "MA==", "string": "on" },
-          "B3": { "EDT": "GQ==", "string": "25", "number": 25 }
+          "B3": { "EDT": "GQ==", "string": "25℃", "number": 25 }
         },
         "lastSeen": "2023-04-01T12:34:56Z"
       },
@@ -175,7 +175,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
         "name": "LightingSystem",
         "properties": {
           "80": { "EDT": "MA==", "string": "on" },
-          "B3": { "EDT": "Mg==", "string": "50", "number": 50 }
+          "B0": { "EDT": "Mg==", "string": "50%", "number": 50 }
         },
         "lastSeen": "2023-04-01T12:35:00Z"
       },
@@ -185,7 +185,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
         "name": "HomeAirConditioner",
         "properties": {
           "80": { "EDT": "MQ==", "string": "off" },
-          "B3": { "EDT": "Fg==", "string": "22", "number": 22 }
+          "B3": { "EDT": "Fg==", "string": "22℃", "number": 22 }
         },
         "lastSeen": "2023-04-01T12:30:00Z",
         "isOffline": true // オフラインデバイスも initial_state に含まれる
@@ -277,7 +277,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
     "ip": "192.168.1.10",
     "eoj": "0130:1",
     "epc": "B3", // Set temperature value
-    "value": { "EDT": "Gg==", "string": "26", "number": 26 } // 26
+    "value": { "EDT": "Gg==", "string": "26℃", "number": 26 } // 26
   }
 }
 ```

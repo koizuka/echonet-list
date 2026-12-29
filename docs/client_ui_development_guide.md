@@ -83,7 +83,7 @@ ECHONET Lite デバイスのプロパティ値 (EDT) は、多くの場合、単
   "ip": "192.168.1.10",
   "eoj": "0130:1",
   "epc": "B3", // Set temperature value
-  "value": { "EDT": "Gg==", "string": "26", "number": 26 } // 26
+  "value": { "EDT": "Gg==", "string": "26℃", "number": 26 } // 26
 }
 ```
 
