@@ -72,21 +72,7 @@ func (ws *WebSocketServer) handleGetPropertiesFromClient(msg *protocol.Message) 
 			return ErrorResponse(protocol.ErrorCodeEchonetCommunicationError, "Error getting properties: %v", err)
 		}
 
-		// デバイスの最終更新タイムスタンプを取得
-		lastSeen := ws.handler.GetLastUpdateTime(deviceAndProps.Device)
-
-		// Use DeviceToProtocol to convert to protocol format
-		// Check if device is offline
-		var isOffline bool
-		if ws.handler != nil {
-			isOffline = ws.handler.IsOffline(deviceAndProps.Device)
-		}
-		protoDevice := protocol.DeviceToProtocol(
-			deviceAndProps.Device,
-			deviceAndProps.Properties,
-			lastSeen,
-			isOffline,
-		)
+		protoDevice := ws.toProtocolDevice(deviceAndProps.Device, deviceAndProps.Properties)
 		results = append(results, protoDevice)
 	}
 
@@ -275,21 +261,7 @@ func (ws *WebSocketServer) handleSetPropertiesFromClient(msg *protocol.Message) 
 		}
 	}
 
-	// デバイスの最終更新タイムスタンプを取得
-	lastSeen := ws.handler.GetLastUpdateTime(deviceAndProps.Device)
-
-	// Use DeviceToProtocol to convert to protocol format
-	// Check if device is offline
-	var isOffline bool
-	if ws.handler != nil {
-		isOffline = ws.handler.IsOffline(deviceAndProps.Device)
-	}
-	deviceData := protocol.DeviceToProtocol(
-		deviceAndProps.Device,
-		deviceAndProps.Properties,
-		lastSeen,
-		isOffline,
-	)
+	deviceData := ws.toProtocolDevice(deviceAndProps.Device, deviceAndProps.Properties)
 
 	// Marshal the device data
 	deviceDataJSON, err := json.Marshal(deviceData)

@@ -71,21 +71,7 @@ func (ws *WebSocketServer) handleListDevicesFromClient(msg *protocol.Message) pr
 	// Convert devices to protocol format
 	results := make([]protocol.Device, 0, len(devices))
 	for _, device := range devices {
-		// デバイスの最終更新タイムスタンプを取得
-		lastSeen := ws.handler.GetLastUpdateTime(device.Device)
-
-		// Use DeviceToProtocol to convert to protocol format
-		// Check if device is offline
-		var isOffline bool
-		if ws.handler != nil {
-			isOffline = ws.handler.IsOffline(device.Device)
-		}
-		protoDevice := protocol.DeviceToProtocol(
-			device.Device,
-			device.Properties,
-			lastSeen,
-			isOffline,
-		)
+		protoDevice := ws.toProtocolDevice(device.Device, device.Properties)
 		results = append(results, protoDevice)
 	}
 

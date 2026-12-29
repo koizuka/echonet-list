@@ -91,6 +91,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
   - 形式: `EOJ.IDString():IdentificationNumber.String()`
   - `EOJ.IDString()`: 6桁16進数（例: "013001"）
   - `IdentificationNumber.String()`: 同一IPのNodeProfileObjectのEPC 83から取得（例: "00000B:ABCDEF0123456789ABCDEF012345"）
+  - NodeProfileObjectのEPC 83が未取得の場合、`id` は省略されます（`device_added` の時点など）。デバイス自身のEPC 83では代用しません
   - **重要**: エイリアス照合では、デバイス自身のIDではなく、同一IPのNodeProfileObjectのIdentificationNumberを使用
 - `properties`: プロパティのマップ
   - キー: 2桁の16進数EPC（プロパティコード）文字列
