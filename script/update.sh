@@ -15,6 +15,8 @@ SERVICE_GROUP="echonet"
 INSTALL_DIR="/usr/local/bin"
 DATA_DIR="/var/lib/echonet-list"
 WEB_DIR="/usr/local/share/echonet-list/web"
+BACKUP_PREFIX="/tmp/echonet-backup-"
+BACKUP_KEEP=2 # 残すバックアップの件数（今回の分を含む）
 
 # オプション
 WEB_ONLY=false
@@ -34,6 +36,30 @@ print_error() {
 
 print_success() {
     echo -e "\033[32m[SUCCESS]\033[0m $1"
+}
+
+# 古いバックアップを削除し、今回の分を含む新しい順の BACKUP_KEEP 件だけ残す。
+# 更新が成功した後にだけ呼ぶこと。削除に失敗しても更新は成功として扱う
+prune_old_backups() {
+    local dir i kept=1 # 今回の分は、時計のずれで名前の順序が逆転しても必ず残す
+    local candidates=()
+    for dir in "$BACKUP_PREFIX"[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]; do
+        # /tmp は誰でも書き込めるため、自分（root）が作った実ディレクトリだけを対象にする
+        if [[ -d "$dir" && ! -L "$dir" && -O "$dir" && "$dir" != "$BACKUP_DIR" ]]; then
+            candidates+=("$dir")
+        fi
+    done
+
+    # 名前は日時順に並ぶので、末尾（新しいもの）から見ていく
+    for ((i = ${#candidates[@]} - 1; i >= 0; i--)); do
+        if ((kept < BACKUP_KEEP)); then
+            kept=$((kept + 1))
+        elif rm -rf -- "${candidates[i]}"; then
+            print_info "   古いバックアップを削除しました: ${candidates[i]}"
+        else
+            print_warn "古いバックアップを削除できませんでした: ${candidates[i]}"
+        fi
+    done
 }
 
 # 使用法表示
@@ -109,9 +135,13 @@ if [[ ! -d "$WEB_BUNDLE_DIR" ]]; then
 fi
 
 # バックアップ作成（全モード共通）
-BACKUP_DIR="/tmp/echonet-backup-$(date +%Y%m%d-%H%M%S)"
+BACKUP_DIR="${BACKUP_PREFIX}$(date +%Y%m%d-%H%M%S)"
 print_info "現在のファイルをバックアップしています: $BACKUP_DIR"
-mkdir -p "$BACKUP_DIR"
+# /tmp は誰でも書き込めるため、先回りして置かれたリンクなどを使わないよう、新規作成できたときだけ進む
+if ! mkdir "$BACKUP_DIR"; then
+    print_error "バックアップ用のディレクトリを作成できません: $BACKUP_DIR"
+    exit 1
+fi
 
 # サーバーバイナリのバックアップ（参照用、整合性確保のため）
 if [[ -f "$INSTALL_DIR/echonet-list" ]]; then
@@ -253,10 +283,9 @@ if [[ "$WEB_ONLY" == "false" ]]; then
     print_info "  ログ確認:         sudo journalctl -u $SERVICE_NAME -f"
     print_info "  Web UI:          http://$(hostname -I | awk '{print $1}'):8080"
 
-    # バックアップの自動削除確認
     print_info ""
-    print_info "💾 バックアップファイルは自動削除されません"
-    print_info "   不要になったら手動で削除してください: rm -rf $BACKUP_DIR"
+    print_info "💾 バックアップは新しい順に${BACKUP_KEEP}件だけ残します"
+    prune_old_backups
 else
     # Web-onlyモードの完了メッセージ
     print_success "✅ Web UI ファイルの更新が完了しました！"
@@ -274,6 +303,6 @@ else
     print_info "  sudo rm -rf $WEB_DIR/*"
     print_info "  sudo cp -R $BACKUP_DIR/web-bundle/* $WEB_DIR/"
     print_info ""
-    print_info "💾 バックアップファイルは自動削除されません"
-    print_info "   不要になったら手動で削除してください: rm -rf $BACKUP_DIR"
+    print_info "💾 バックアップは新しい順に${BACKUP_KEEP}件だけ残します"
+    prune_old_backups
 fi
