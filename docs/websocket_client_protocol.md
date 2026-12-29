@@ -74,8 +74,8 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
   "name": "HomeAirConditioner",
   "id": "013001:00000B:ABCDEF0123456789ABCDEF012345", // GetIDString()で生成: EOJ.IDString():IdentificationNumber.String()
   "properties": {
-    "80": { "EDT": "MzA=", "string": "on" },  // EPC "80" (OperationStatus)
-    "B3": { "EDT": "MjU=", "string": "25", "number": 25 }   // EPC "B3" (温度設定)
+    "80": { "EDT": "MA==", "string": "on" },  // EPC "80" (OperationStatus)
+    "B3": { "EDT": "GQ==", "string": "25", "number": 25 }   // EPC "B3" (温度設定)
   },
   "lastSeen": "2023-04-01T12:34:56Z",
   "isOffline": false // オプション：デバイスがオフライン状態の場合のみ true が設定される
@@ -95,7 +95,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
 - `properties`: プロパティのマップ
   - キー: 2桁の16進数EPC（プロパティコード）文字列
   - 値: オブジェクト { "EDT": "Base64エンコード文字列", "string": "文字列表現", "number": 数値 }
-    - `EDT`: Base64エンコードされたバイト列（必須ではない）
+    - `EDT`: EDTのバイト列そのものをBase64エンコードした文字列（必須ではない）。例: on の `0x30`（1バイト）は `"MA=="`
     - `string`: 人間が読める文字列表現（必須ではない）
     - `number`: 数値表現（PropertyDescにNumberDescが含まれる場合のみ使用可能、必須ではない）
 - `lastSeen`: デバイスのプロパティが最後に更新された時刻（ISO 8601形式）
@@ -138,7 +138,8 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
 ### 注意事項
 
 - ECHONET Lite の EPC（プロパティコード）は16進数文字列（例: "80"）で表現されます
-- EDT（プロパティ値データ）はBase64エンコードされた文字列で表現されます
+- EDT（プロパティ値データ）は、**バイト列そのもの**をBase64エンコードした文字列で表現されます
+  - 16進表記の文字列をBase64エンコードするのではありません。例: `0x30` は1バイトのデータなので `"MA=="` になります（文字列 `"30"` を変換した `"MzA="` は2バイト `0x33 0x30` を表す誤った値です）
 - デバイス識別子は `IP EOJ` 形式の文字列（例: "192.168.1.10 0130:1"）で表現されます
 - デバイスのIDStringは `EOJ:ManufacturerCode:UniqueIdentifier` 形式の文字列（例: "013001:00000B:ABCDEF0123456789ABCDEF012345"）で表現されます
   - EOJは6桁の16進数（例: "013001"）
@@ -163,8 +164,8 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
         "name": "HomeAirConditioner",
         "id": "013001:00000B:ABCDEF0123456789ABCDEF012345", // 例
         "properties": {
-          "80": { "EDT": "MzA=", "string": "on" },
-          "B3": { "EDT": "MjU=", "string": "25", "number": 25 }
+          "80": { "EDT": "MA==", "string": "on" },
+          "B3": { "EDT": "GQ==", "string": "25", "number": 25 }
         },
         "lastSeen": "2023-04-01T12:34:56Z"
       },
@@ -173,8 +174,8 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
         "eoj": "0290:1",
         "name": "LightingSystem",
         "properties": {
-          "80": { "EDT": "MzA=", "string": "on" },
-          "B3": { "EDT": "NTA=", "string": "50", "number": 50 }
+          "80": { "EDT": "MA==", "string": "on" },
+          "B3": { "EDT": "Mg==", "string": "50", "number": 50 }
         },
         "lastSeen": "2023-04-01T12:35:00Z"
       },
@@ -183,8 +184,8 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
         "eoj": "0130:2",
         "name": "HomeAirConditioner",
         "properties": {
-          "80": { "EDT": "MzE=", "string": "off" },
-          "B3": { "EDT": "MjI=", "string": "22", "number": 22 }
+          "80": { "EDT": "MQ==", "string": "off" },
+          "B3": { "EDT": "Fg==", "string": "22", "number": 22 }
         },
         "lastSeen": "2023-04-01T12:30:00Z",
         "isOffline": true // オフラインデバイスも initial_state に含まれる
@@ -265,7 +266,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
     "ip": "192.168.1.10",
     "eoj": "0130:1",
     "epc": "80", // OperationStatus
-    "value": { "EDT": "MzE=", "string": "off" } // "31" (OFF)
+    "value": { "EDT": "MQ==", "string": "off" } // 0x31 (OFF)
   }
 }
 
@@ -276,7 +277,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
     "ip": "192.168.1.10",
     "eoj": "0130:1",
     "epc": "B3", // Set temperature value
-    "value": { "EDT": "MjY=", "string": "26", "number": 26 } // 26
+    "value": { "EDT": "Gg==", "string": "26", "number": 26 } // 26
   }
 }
 ```
@@ -593,8 +594,8 @@ case 'device_added':
   "payload": {
     "target": "192.168.1.10 0130:1",
     "properties": {
-      "80": { "EDT": "MzA=", "string": "on" },
-      "B3": { "EDT": "MjU=", "number": 25 }
+      "80": { "EDT": "MA==", "string": "on" },
+      "B3": { "EDT": "GQ==", "number": 25 }
     }
   },
   "requestId": "req-124"
@@ -802,14 +803,14 @@ case 'device_added':
         {
           "timestamp": "2024-05-01T12:34:56.789Z",
           "epc": "80",
-          "value": { "string": "on", "EDT": "MzA=" },
+          "value": { "string": "on", "EDT": "MA==" },
           "origin": "set",
           "settable": true
         },
         {
           "timestamp": "2024-05-01T12:35:10.123Z",
-          "epc": "B0",
-          "value": { "number": 24, "EDT": "Eg==" },
+          "epc": "B3",
+          "value": { "string": "24", "number": 24, "EDT": "GA==" },
           "origin": "notification",
           "settable": true
         }
@@ -899,7 +900,7 @@ ECHONET Lite のプロパティ値 (EDT) はバイト列であり直接扱うの
       "properties": {
         "80": { // EPC (例: 動作状態)
           "description": "Operation status",
-          "aliases": { "on": "MzA=", "off": "MzE=" }
+          "aliases": { "on": "MA==", "off": "MQ==" }
           // numberDesc, stringDesc はこのプロパティにはない
         },
         "B3": { // EPC (例: 温度設定)
@@ -932,7 +933,7 @@ ECHONET Lite のプロパティ値 (EDT) はバイト列であり直接扱うの
       "properties": {
         "80": {
           "description": "動作状態",
-          "aliases": { "on": "MzA=", "off": "MzE=" },
+          "aliases": { "on": "MA==", "off": "MQ==" },
           "aliasTranslations": { "on": "オン", "off": "オフ" }
         },
         "B3": {
