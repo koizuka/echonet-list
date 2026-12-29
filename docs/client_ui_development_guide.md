@@ -90,7 +90,7 @@ ECHONET Lite デバイスのプロパティ値 (EDT) は、多くの場合、単
 これらの `string` や `number` の値は、まさに `get_property_description` で定義されたルールに基づいてサーバー側で解釈された結果です。クライアントは、UI 表示のためにこれらの値を直接利用できます。
 
 - `value.number` が存在する場合: `numberDesc` の定義に従って解釈された数値です。
-- `value.string` が存在する場合: `aliases` や `stringDesc` の定義に従って解釈された文字列表現です。`numberDesc` がある場合は数値の文字列表現、`aliases` がある場合は一致するエイリアス名、`stringDesc` がある場合はデコードされた文字列、などが考えられます。
+- `value.string` が存在する場合: `aliases` や `stringDesc` の定義に従って解釈された文字列表現です。`numberDesc` がある場合は単位付きの数値の文字列表現 (例: `"26℃"`)、`aliases` がある場合は一致するエイリアス名、`stringDesc` がある場合はデコードされた文字列、などが考えられます。
 
 ### 2.4 キャッシュ戦略
 

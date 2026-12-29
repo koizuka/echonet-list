@@ -71,7 +71,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
 {
   "ip": "192.168.1.10",
   "eoj": "0130:1",
-  "name": "HomeAirConditioner",
+  "name": "0130[Home Air Conditioner]",
   "id": "013001:00000B:ABCDEF0123456789ABCDEF012345", // GetIDString()で生成: EOJ.IDString():IdentificationNumber.String()
   "properties": {
     "80": { "EDT": "MA==", "string": "on" },  // EPC "80" (OperationStatus)
@@ -86,7 +86,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
 - `eoj`: ECHONET Lite オブジェクト識別子（文字列、形式: "CCCC:I"）
   - CCCC: 4桁の16進数クラスコード（例: "0130" = エアコン）
   - I: 10進数インスタンスコード（例: "1"）
-- `name`: デバイスの名前（文字列）
+- `name`: デバイスの種類（文字列、形式: "CCCC[クラス名]"、例: "0130[Home Air Conditioner]"）
 - `id`: デバイス識別子（`GetIDString()`で生成、デバイスエイリアス照合で使用）
   - 形式: `EOJ.IDString():IdentificationNumber.String()`
   - `EOJ.IDString()`: 6桁16進数（例: "013001"）
@@ -97,7 +97,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
   - キー: 2桁の16進数EPC（プロパティコード）文字列
   - 値: オブジェクト { "EDT": "Base64エンコード文字列", "string": "文字列表現", "number": 数値 }
     - `EDT`: EDTのバイト列そのものをBase64エンコードした文字列（必須ではない）。例: on の `0x30`（1バイト）は `"MA=="`
-    - `string`: 人間が読める文字列表現（必須ではない）
+    - `string`: 人間が読める文字列表現（必須ではない）。数値の場合は単位も付く（例: `"25℃"`）
     - `number`: 数値表現（PropertyDescにNumberDescが含まれる場合のみ使用可能、必須ではない）
 - `lastSeen`: デバイスのプロパティが最後に更新された時刻（ISO 8601形式）
 - `isOffline`: デバイスのオフライン状態（オプション、`omitempty`）
@@ -162,7 +162,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
       "192.168.1.10 0130:1": {
         "ip": "192.168.1.10",
         "eoj": "0130:1",
-        "name": "HomeAirConditioner",
+        "name": "0130[Home Air Conditioner]",
         "id": "013001:00000B:ABCDEF0123456789ABCDEF012345", // 例
         "properties": {
           "80": { "EDT": "MA==", "string": "on" },
@@ -170,10 +170,10 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
         },
         "lastSeen": "2023-04-01T12:34:56Z"
       },
-      "192.168.1.11 0290:1": {
+      "192.168.1.11 0291:1": {
         "ip": "192.168.1.11",
-        "eoj": "0290:1",
-        "name": "LightingSystem",
+        "eoj": "0291:1",
+        "name": "0291[Single Function Lighting]",
         "properties": {
           "80": { "EDT": "MA==", "string": "on" },
           "B0": { "EDT": "Mg==", "string": "50%", "number": 50 }
@@ -183,7 +183,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
       "192.168.1.12 0130:2": {
         "ip": "192.168.1.12",
         "eoj": "0130:2",
-        "name": "HomeAirConditioner",
+        "name": "0130[Home Air Conditioner]",
         "properties": {
           "80": { "EDT": "MQ==", "string": "off" },
           "B3": { "EDT": "Fg==", "string": "22℃", "number": 22 }
@@ -194,10 +194,10 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
     },
     "aliases": {
       "living_ac": "013001:00000B:ABCDEF0123456789ABCDEF012345", // 例
-      "bedroom_light": "029001:000005:FEDCBA9876543210FEDCBA987654" // 例
+      "bedroom_light": "029101:000005:FEDCBA9876543210FEDCBA987654" // 例
     },
     "groups": {
-      "@living_room": ["013001:00000B:ABCDEF0123456789ABCDEF012345", "029001:000005:FEDCBA9876543210FEDCBA987654"], // 例
+      "@living_room": ["013001:00000B:ABCDEF0123456789ABCDEF012345", "029101:000005:FEDCBA9876543210FEDCBA987654"], // 例
       "@bedroom": ["013001:000008:FEDCBA9876543210ABCDEF012345"] // 例
     },
     "locationSettings": {
@@ -223,7 +223,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
     "device": {
       "ip": "192.168.1.12",
       "eoj": "0130:2",
-      "name": "HomeAirConditioner",
+      "name": "0130[Home Air Conditioner]",
       "properties": {},
       "lastSeen": "2023-04-01T12:36:00Z"
     }
@@ -379,7 +379,7 @@ wss://hostname:port/ws     // SSL/TLS暗号化接続
   "payload": {
     "change_type": "added",  // "added", "updated", "deleted" のいずれか
     "group": "@living_room",
-    "devices": ["013001:00000B:ABCDEF0123456789ABCDEF012345", "029001:000005:FEDCBA9876543210FEDCBA987654"]  // 例, change_type が "deleted" の場合は省略可能
+    "devices": ["013001:00000B:ABCDEF0123456789ABCDEF012345", "029101:000005:FEDCBA9876543210FEDCBA987654"]  // 例, change_type が "deleted" の場合は省略可能
   }
 }
 ```
@@ -624,7 +624,7 @@ case 'device_added':
 {
   "type": "update_properties",
   "payload": {
-    "targets": ["192.168.1.10 0130:1", "192.168.1.11 0290:1"], // 省略すると全デバイス更新
+    "targets": ["192.168.1.10 0130:1", "192.168.1.11 0291:1"], // 省略すると全デバイス更新
     "force": true // オプショナル: 強制更新フラグ
   },
   "requestId": "req-125"
@@ -664,7 +664,7 @@ case 'device_added':
   "payload": {
     "action": "add",  // "add", "remove", "delete", "list" のいずれか
     "group": "@living_room",
-    "devices": ["013001:00000B:ABCDEF0123456789ABCDEF012345", "029001:000005:FEDCBA9876543210FEDCBA987654"]  // 例, action が "add" または "remove" の場合必須
+    "devices": ["013001:00000B:ABCDEF0123456789ABCDEF012345", "029101:000005:FEDCBA9876543210FEDCBA987654"]  // 例, action が "add" または "remove" の場合必須
   },
   "requestId": "req-128"
 }
@@ -905,9 +905,9 @@ ECHONET Lite のプロパティ値 (EDT) はバイト列であり直接扱うの
           // numberDesc, stringDesc はこのプロパティにはない
         },
         "B3": { // EPC (例: 温度設定)
-          "description": "Set temperature value",
-          // aliases はない
-          "numberDesc": { "min": 0, "max": 50, "unit": "C", ... }
+          "description": "Temperature setting",
+          "aliases": { "unknown": "/Q==", "underflow": "/g==", "overflow": "/w==" }, // 数値以外の特別な値
+          "numberDesc": { "min": 0, "max": 50, "unit": "℃", ... }
         },
         "8C": { // EPC (例: 商品コード)
            "description": "Product code",
@@ -935,11 +935,13 @@ ECHONET Lite のプロパティ値 (EDT) はバイト列であり直接扱うの
         "80": {
           "description": "動作状態",
           "aliases": { "on": "MA==", "off": "MQ==" },
-          "aliasTranslations": { "on": "オン", "off": "オフ" }
+          "aliasTranslations": { "on": "on", "off": "off" }
         },
         "B3": {
           "description": "温度設定値",
-          "numberDesc": { "min": 0, "max": 50, "unit": "C", ... }
+          "aliases": { "unknown": "/Q==", "underflow": "/g==", "overflow": "/w==" },
+          "aliasTranslations": { "unknown": "不明", "underflow": "アンダーフロー", "overflow": "オーバーフロー" },
+          "numberDesc": { "min": 0, "max": 50, "unit": "℃", ... }
         },
         "BB": {
           "description": "室内温度計測値",
@@ -1365,7 +1367,7 @@ async function listGroups(groupName?: string) {
 // getDeviceProperties("192.168.1.10 0130:1", ["80", "B0"]);
 // deleteDevice("192.168.1.10 0130:1"); // デバイス削除
 // deleteDevice("192.168.1.10 0ef0:1"); // NodeProfile削除（同一IPのすべてのデバイスが削除される）
-// addGroup("@living_room", ["013001:00000B:ABCDEF0123456789ABCDEF012345", "029001:000005:FEDCBA9876543210FEDCBA987654"]); // 例
+// addGroup("@living_room", ["013001:00000B:ABCDEF0123456789ABCDEF012345", "029101:000005:FEDCBA9876543210FEDCBA987654"]); // 例
 ```
 
 このコード例は概念的なものであり、実際の実装では言語やフレームワークに応じた適切なエラーハンドリングやタイプセーフな実装が必要です。

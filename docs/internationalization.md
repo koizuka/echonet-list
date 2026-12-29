@@ -43,8 +43,8 @@ ECHONET Lite WebSocket サーバーは、多言語対応機能を提供してい
           "aliases": { "on": "MA==", "off": "MQ==" }
         },
         "B0": {
-          "description": "Illuminance level",
-          "numberDesc": { "min": 0, "max": 100, "unit": "%" }
+          "description": "Operation mode setting",
+          "aliases": { "auto": "QQ==", "cooling": "Qg==", "heating": "Qw==", "dry": "RA==", "fan": "RQ==", "other": "QA==" }
         }
       }
     }
@@ -66,11 +66,12 @@ ECHONET Lite WebSocket サーバーは、多言語対応機能を提供してい
         "80": {
           "description": "動作状態",
           "aliases": { "on": "MA==", "off": "MQ==" },
-          "aliasTranslations": { "on": "オン", "off": "オフ" }
+          "aliasTranslations": { "on": "on", "off": "off" }
         },
         "B0": {
-          "description": "照度レベル",
-          "numberDesc": { "min": 0, "max": 100, "unit": "%" }
+          "description": "運転モード設定",
+          "aliases": { "auto": "QQ==", "cooling": "Qg==", "heating": "Qw==", "dry": "RA==", "fan": "RQ==", "other": "QA==" },
+          "aliasTranslations": { "auto": "自動", "cooling": "冷房", "heating": "暖房", "dry": "除湿", "fan": "送風", "other": "その他" }
         }
       }
     }
@@ -407,11 +408,13 @@ const PropertyControl: React.FC<PropertyControlProps> = ({
 
 ```go
 type PropertyDesc struct {
-    Name              string                            // 英語の説明
-    NameMap           map[string]string                 // 言語別の説明
-    Aliases           map[string][]byte                 // 英語エイリアス
-    AliasTranslations map[string]map[string]string      // 言語別エイリアス翻訳
-    Decoder           PropertyDecoder                   // デコーダ
+    Name                  string                       // 英語の説明
+    NameTranslations      map[string]string            // 言語別の説明
+    ShortName             string                       // 英語の短縮名（オプション）
+    ShortNameTranslations map[string]string            // 言語別の短縮名（オプション）
+    Aliases               map[string][]byte            // 英語エイリアス
+    AliasTranslations     map[string]map[string]string // 言語別エイリアス翻訳
+    Decoder               PropertyDecoder              // デコーダ
 }
 ```
 
@@ -420,7 +423,7 @@ type PropertyDesc struct {
 ```go
 EPC_SF_Panasonic_OperationStatus: {
     Name: "Panasonic Operation Status",
-    NameMap: map[string]string{
+    NameTranslations: map[string]string{
         "ja": "パナソニック動作状態",
     },
     Aliases: map[string][]byte{
@@ -444,7 +447,7 @@ EPC_SF_Panasonic_OperationStatus: {
 ```go
 EPCInstallationLocation: {
     Name: "Installation location",
-    NameMap: map[string]string{
+    NameTranslations: map[string]string{
         "ja": "設置場所",
     },
     Aliases:           InstallationLocationAliases(),           // 動的生成
