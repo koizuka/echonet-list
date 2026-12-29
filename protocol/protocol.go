@@ -438,24 +438,21 @@ func (props PropertyMap) Set(epc echonet_lite.EPCType, data PropertyData) {
 	props[fmt.Sprintf("%02X", byte(epc))] = data
 }
 
-// DeviceToProtocol converts an ECHONET Lite device to a protocol Device
-func DeviceToProtocol(ipAndEOJ echonet_lite.IPAndEOJ, properties echonet_lite.Properties, lastSeen time.Time, isOffline bool) Device {
+// DeviceToProtocol converts an ECHONET Lite device to a protocol Device.
+// id must be the result of GetIDString(ipAndEOJ), which is based on the NodeProfileObject's
+// identification number (EPC 0x83). Do not derive it from the device's own EPC 0x83.
+// An empty id is omitted from the JSON.
+func DeviceToProtocol(ipAndEOJ echonet_lite.IPAndEOJ, id handler.IDString, properties echonet_lite.Properties, lastSeen time.Time, isOffline bool) Device {
 	protoProps := make(PropertyMap)
 	for _, prop := range properties {
 		protoProps.Set(prop.EPC, MakePropertyData(ipAndEOJ.EOJ.ClassCode(), prop))
-	}
-
-	// Generate IDString from EOJ and properties
-	var ids handler.IDString
-	if id := properties.GetIdentificationNumber(); id != nil {
-		ids = handler.MakeIDString(ipAndEOJ.EOJ, *id)
 	}
 
 	return Device{
 		IP:         ipAndEOJ.IP.String(),
 		EOJ:        ipAndEOJ.EOJ.Specifier(),
 		Name:       ipAndEOJ.EOJ.ClassCode().String(),
-		ID:         ids,
+		ID:         id,
 		Properties: protoProps,
 		LastSeen:   lastSeen,
 		IsOffline:  isOffline,

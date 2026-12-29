@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"echonet-list/echonet_lite"
+	"echonet-list/echonet_lite/handler"
 	"encoding/base64"
 	"fmt"
 	"net"
@@ -11,10 +12,15 @@ import (
 )
 
 func TestDeviceToProtocol(t *testing.T) {
+	// 機器自身の識別番号 (NodeProfileObject のものとは異なる)
+	ownID := echonet_lite.Property{EPC: echonet_lite.EPCIdentificationNumber, EDT: []byte{
+		0xFE, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x01, 0x30, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0xAA}}
+
 	// Test cases
 	tests := []struct {
 		name       string
 		ipAndEOJ   echonet_lite.IPAndEOJ
+		id         handler.IDString
 		properties echonet_lite.Properties
 		lastSeen   time.Time
 		isOffline  bool
@@ -63,6 +69,36 @@ func TestDeviceToProtocol(t *testing.T) {
 			},
 		},
 		{
+			name: "ID is the given IDString, not the device's own EPC 0x83",
+			ipAndEOJ: echonet_lite.IPAndEOJ{
+				IP:  net.ParseIP("192.168.1.10"),
+				EOJ: echonet_lite.MakeEOJ(echonet_lite.HomeAirConditioner_ClassCode, 1),
+			},
+			id:         "013001:00000B:00000EF0010203040506070809",
+			properties: echonet_lite.Properties{ownID},
+			want: Device{
+				IP:         "192.168.1.10",
+				EOJ:        "0130:1",
+				ID:         "013001:00000B:00000EF0010203040506070809",
+				Name:       "0130[Home Air Conditioner]",
+				Properties: PropertyMap{"83": MakePropertyData(echonet_lite.HomeAirConditioner_ClassCode, ownID)},
+			},
+		},
+		{
+			name: "ID stays empty without an IDString",
+			ipAndEOJ: echonet_lite.IPAndEOJ{
+				IP:  net.ParseIP("192.168.1.10"),
+				EOJ: echonet_lite.MakeEOJ(echonet_lite.HomeAirConditioner_ClassCode, 1),
+			},
+			properties: echonet_lite.Properties{ownID},
+			want: Device{
+				IP:         "192.168.1.10",
+				EOJ:        "0130:1",
+				Name:       "0130[Home Air Conditioner]",
+				Properties: PropertyMap{"83": MakePropertyData(echonet_lite.HomeAirConditioner_ClassCode, ownID)},
+			},
+		},
+		{
 			name: "Device with offline status",
 			ipAndEOJ: echonet_lite.IPAndEOJ{
 				IP:  net.ParseIP("192.168.1.30"),
@@ -89,7 +125,7 @@ func TestDeviceToProtocol(t *testing.T) {
 	// Run tests
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := DeviceToProtocol(tt.ipAndEOJ, tt.properties, tt.lastSeen, tt.isOffline)
+			got := DeviceToProtocol(tt.ipAndEOJ, tt.id, tt.properties, tt.lastSeen, tt.isOffline)
 
 			// Check IP
 			if got.IP != tt.want.IP {
@@ -99,6 +135,11 @@ func TestDeviceToProtocol(t *testing.T) {
 			// Check EOJ
 			if got.EOJ != tt.want.EOJ {
 				t.Errorf("DeviceToProtocol() EOJ = %v, want %v", got.EOJ, tt.want.EOJ)
+			}
+
+			// Check ID
+			if got.ID != tt.want.ID {
+				t.Errorf("DeviceToProtocol() ID = %v, want %v", got.ID, tt.want.ID)
 			}
 
 			// Check Name
@@ -285,7 +326,7 @@ func TestDeviceRoundTrip(t *testing.T) {
 	lastSeen := time.Now()
 
 	// Convert to protocol Device
-	protoDevice := DeviceToProtocol(ipAndEOJ, properties, lastSeen, false)
+	protoDevice := DeviceToProtocol(ipAndEOJ, "", properties, lastSeen, false)
 
 	// Convert back to ECHONET Lite types
 	gotIPAndEOJ, gotProps, err := DeviceFromProtocol(protoDevice)

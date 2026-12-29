@@ -930,6 +930,31 @@ func (ws *WebSocketServer) getCachedDeviceList() []handler.DeviceAndProperties {
 	}
 }
 
+// getIDString returns the IDString used by aliases and groups for the device.
+// It is empty if the NodeProfileObject's identification number is not known yet.
+func (ws *WebSocketServer) getIDString(device echonet_lite.IPAndEOJ) handler.IDString {
+	if ws.echonetClient == nil {
+		return ""
+	}
+	return ws.echonetClient.GetIDString(device)
+}
+
+// toProtocolDevice converts a device and its properties to the protocol format,
+// filling in its IDString, last update time and offline state.
+func (ws *WebSocketServer) toProtocolDevice(device echonet_lite.IPAndEOJ, properties echonet_lite.Properties) protocol.Device {
+	var isOffline bool
+	if ws.handler != nil {
+		isOffline = ws.handler.IsOffline(device)
+	}
+	return protocol.DeviceToProtocol(
+		device,
+		ws.getIDString(device),
+		properties,
+		ws.handler.GetLastUpdateTime(device),
+		isOffline,
+	)
+}
+
 // generateAndSendInitialState generates and sends the initial state data
 func (ws *WebSocketServer) generateAndSendInitialState(connID string) error {
 	if ws.handler.IsDebug() {
@@ -1071,21 +1096,7 @@ func (ws *WebSocketServer) generateAndSendInitialState(connID string) error {
 			continue
 		}
 
-		// デバイスの最終更新タイムスタンプを取得
-		lastSeen := ws.handler.GetLastUpdateTime(device.Device)
-
-		// Use DeviceToProtocol to convert to protocol format
-		// Check if device is offline
-		var isOffline bool
-		if ws.handler != nil {
-			isOffline = ws.handler.IsOffline(device.Device)
-		}
-		protoDevice := protocol.DeviceToProtocol(
-			device.Device,
-			device.Properties,
-			lastSeen,
-			isOffline,
-		)
+		protoDevice := ws.toProtocolDevice(device.Device, device.Properties)
 
 		// Add to map with device identifier as key
 		protoDevices[device.Device.Specifier()] = protoDevice
@@ -1261,15 +1272,12 @@ func (ws *WebSocketServer) listenForNotifications() {
 				// Create device added payload
 				device := notification.Device
 
-				// デバイスの最終更新タイムスタンプを取得
-				lastSeen := ws.handler.GetLastUpdateTime(device)
-
-				// Use DeviceToProtocol to convert to protocol format
 				// For device_added, the device is online (not offline)
 				protoDevice := protocol.DeviceToProtocol(
 					device,
+					ws.getIDString(device),
 					echonet_lite.Properties{}, // Empty properties, will be updated later
-					lastSeen,
+					ws.handler.GetLastUpdateTime(device),
 					false, // Device is online when added
 				)
 
