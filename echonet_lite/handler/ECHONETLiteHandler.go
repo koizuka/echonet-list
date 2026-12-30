@@ -313,6 +313,15 @@ func NewECHONETLiteHandler(ctx context.Context, options ECHONETLieHandlerOptions
 	var comm *CommunicationHandler
 	if !options.TestMode && session != nil {
 		comm = NewCommunicationHandler(handlerCtx, session, localDevices, data, core, options.Debug)
+
+		// ユーザーが設定した設置場所の記憶を読み込む。
+		// 補助的な情報なので、壊れていても起動は続ける
+		deviceLocations := NewDeviceLocations(DeviceLocationsFileName)
+		if err := deviceLocations.Load(); err != nil {
+			slog.Warn("設置場所の記憶の読み込みに失敗（空の状態で開始します）", "file", DeviceLocationsFileName, "err", err)
+		}
+		comm.deviceLocations = deviceLocations
+
 		// プロパティ更新後のフック処理を設定
 		data.SetHookProcessor(comm)
 	}

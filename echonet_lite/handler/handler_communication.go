@@ -29,6 +29,7 @@ type CommunicationHandler struct {
 	Debug           bool                          // デバッグモード
 	activeUpdatesMu sync.RWMutex                  // アクティブな更新処理の排他制御
 	activeUpdates   map[string]*activeUpdateEntry // IP+EOJ別のアクティブな更新処理 (key: "IP:ClassCode:InstanceCode")
+	deviceLocations *DeviceLocations              // ユーザーが設定した設置場所の記憶（nil なら復元しない）
 }
 
 // NewCommunicationHandler は、CommunicationHandlerの新しいインスタンスを作成する
@@ -639,8 +640,13 @@ func (h *CommunicationHandler) GetProperties(device IPAndEOJ, EPCs []EPCType, sk
 	return result, nil
 }
 
-// SetProperties は、プロパティ値を設定する
+// SetProperties は、ユーザーの操作でプロパティ値を設定する
 func (h *CommunicationHandler) SetProperties(device IPAndEOJ, properties Properties) (DeviceAndProperties, error) {
+	return h.setProperties(device, properties, true)
+}
+
+// setProperties は、プロパティ値を設定する。byUser は、ユーザーの操作なら true、自動の再設定なら false
+func (h *CommunicationHandler) setProperties(device IPAndEOJ, properties Properties, byUser bool) (DeviceAndProperties, error) {
 	// 結果を格納する変数
 	var result DeviceAndProperties
 
@@ -672,6 +678,11 @@ func (h *CommunicationHandler) SetProperties(device IPAndEOJ, properties Propert
 
 	// 成功したプロパティを登録（部分的な成功の場合も含む）
 	if len(successProperties) > 0 {
+		if byUser {
+			// 登録時の復元判定が古い記憶を使わないよう、先に記憶を更新する
+			h.rememberUserLocation(device, successProperties)
+		}
+
 		// プロパティの登録
 		h.dataAccessor.RegisterProperties(device, successProperties)
 
@@ -1165,6 +1176,8 @@ func (h *CommunicationHandler) ProcessPropertyUpdateHooks(device IPAndEOJ, prope
 				h.migrateDevicesFromOldIP(device, prop.EDT)
 			}
 		}
+	} else {
+		h.restoreLocationIfForgotten(device, properties)
 	}
 
 	return nil
