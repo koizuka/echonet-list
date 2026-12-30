@@ -389,24 +389,6 @@ describe('DashboardCard', () => {
       expect(switchElement).toBeDisabled();
     });
 
-    it('should disable switch when device is offline', () => {
-      const offlineDevice = createDevice({ isOffline: true });
-
-      renderWithTooltip(
-        <DashboardCard
-          device={offlineDevice}
-          onPropertyChange={mockOnPropertyChange}
-          propertyDescriptions={mockPropertyDescriptions}
-          devices={mockDevices}
-          aliases={{}}
-          isConnected={true}
-        />
-      );
-
-      const switchElement = screen.getByRole('switch');
-      expect(switchElement).toBeDisabled();
-    });
-
     it('should not call onToggleExpand when switch is clicked', () => {
       const mockToggle = vi.fn();
       renderWithTooltip(
@@ -432,24 +414,6 @@ describe('DashboardCard', () => {
   });
 
   describe('styling', () => {
-    it('should have opacity-50 when device is offline', () => {
-      const offlineDevice = createDevice({ isOffline: true });
-
-      renderWithTooltip(
-        <DashboardCard
-          device={offlineDevice}
-          onPropertyChange={mockOnPropertyChange}
-          propertyDescriptions={mockPropertyDescriptions}
-          devices={mockDevices}
-          aliases={{}}
-          isConnected={true}
-        />
-      );
-
-      const card = screen.getByTestId('dashboard-card-192.168.1.100-0130:1');
-      expect(card).toHaveClass('opacity-50');
-    });
-
     it('should have green border when device is operational (on)', () => {
       renderWithTooltip(
         <DashboardCard
@@ -489,6 +453,78 @@ describe('DashboardCard', () => {
 
       const card = screen.getByTestId('dashboard-card-192.168.1.100-0130:1');
       expect(card).not.toHaveClass('border-teal-500/50');
+    });
+  });
+
+  describe('offline and fault status', () => {
+    const cardId = 'dashboard-card-192.168.1.100-0130:1';
+    const toggleId = 'dashboard-card-expandable-192.168.1.100-0130:1';
+    const renderCard = (overrides: Partial<Device>, isExpanded = false) => renderWithTooltip(
+      <DashboardCard
+        device={createDevice(overrides)}
+        onPropertyChange={mockOnPropertyChange}
+        propertyDescriptions={mockPropertyDescriptions}
+        devices={mockDevices}
+        aliases={{}}
+        isConnected={true}
+        isExpanded={isExpanded}
+      />
+    );
+    const faultProperties = (extra: Device['properties'] = {}): Device['properties'] => ({
+      ...createDevice().properties,
+      '88': { string: 'fault' },
+      ...extra,
+    });
+
+    it('shows an offline label instead of the switch and the stale values', () => {
+      renderCard({ isOffline: true });
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+      expect(screen.queryByText(/24/)).not.toBeInTheDocument();
+    });
+
+    it('does not use the operational border for an offline device last seen on', () => {
+      renderCard({ isOffline: true });
+      expect(screen.getByTestId(cardId)).toHaveClass('border-dashed');
+      expect(screen.getByTestId(cardId)).not.toHaveClass('border-teal-500/50');
+    });
+
+    it('localizes the offline label and includes it in the accessible name', () => {
+      vi.mocked(getCurrentLocale).mockReturnValue('ja');
+      renderCard({ isOffline: true });
+      expect(screen.getByText('オフライン')).toBeInTheDocument();
+      expect(screen.getByTestId(toggleId)).toHaveAccessibleName(/オフライン/);
+    });
+
+    it('marks a faulty device while keeping its values and switch', () => {
+      renderCard({ properties: faultProperties() });
+      expect(screen.getByTestId(cardId)).toHaveClass('border-red-500/70');
+      expect(screen.getByTestId(toggleId)).toHaveAccessibleName(/Fault/);
+      expect(screen.getByTestId('dashboard-fault-icon')).toBeInTheDocument();
+      expect(screen.getByText(/24/)).toBeInTheDocument();
+      expect(screen.getByRole('switch')).toBeEnabled();
+    });
+
+    it('shows the fault description when expanded', () => {
+      renderCard({ properties: faultProperties({ '89': { string: 'repair_sensor_malfunction' } }) }, true);
+      expect(screen.getByText('Fault: repair_sensor_malfunction')).toBeInTheDocument();
+    });
+
+    it('omits a fault description that says no_fault', () => {
+      renderCard({ properties: faultProperties({ '89': { string: 'no_fault' } }) }, true);
+      expect(screen.getByText('Fault')).toBeInTheDocument();
+    });
+
+    it('prefers offline over a stale fault', () => {
+      renderCard({ isOffline: true, properties: faultProperties() });
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+      expect(screen.queryByTestId('dashboard-fault-icon')).not.toBeInTheDocument();
+    });
+
+    it('shows neither indicator for a healthy device', () => {
+      renderCard({ properties: { ...createDevice().properties, '88': { string: 'no_fault' } } });
+      expect(screen.queryByText('Offline')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('dashboard-fault-icon')).not.toBeInTheDocument();
     });
   });
 });

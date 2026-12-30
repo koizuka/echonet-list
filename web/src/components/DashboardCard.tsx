@@ -1,9 +1,10 @@
+import { TriangleAlert, Unplug } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { DeviceIcon } from '@/components/DeviceIcon';
 import { PropertySwitchControl } from './PropertyEditControls/PropertySwitchControl';
 import { getDashboardStatusProperties } from '@/libs/deviceTypeHelper';
-import { formatPropertyValue, getPropertyDescriptor, isPropertySettable } from '@/libs/propertyHelper';
+import { formatPropertyValue, getPropertyDescriptor, isDeviceFaulty, isPropertySettable } from '@/libs/propertyHelper';
 import { isTemperatureSensor, getTemperatureColor } from '@/libs/sensorPropertyHelper';
 import { deviceHasAlias } from '@/libs/deviceIdHelper';
 import { cn } from '@/libs/utils';
@@ -12,8 +13,8 @@ import { getCurrentLocale } from '@/libs/languageHelper';
 import { usePendingPropertyChange } from '@/hooks/usePendingPropertyChange';
 
 const messages = {
-  en: { expand: 'expand', collapse: 'collapse', status: 'Status', noStatus: 'No status data' },
-  ja: { expand: '展開', collapse: '折りたたむ', status: '状態', noStatus: '状態データなし' },
+  en: { expand: 'expand', collapse: 'collapse', status: 'Status', noStatus: 'No status data', offline: 'Offline', fault: 'Fault' },
+  ja: { expand: '展開', collapse: '折りたたむ', status: '状態', noStatus: '状態データなし', offline: 'オフライン', fault: '異常' },
 };
 
 interface StatusItem {
@@ -77,6 +78,16 @@ export function DashboardCard({
   // Determine card styling based on device status
   const isOperational = operationStatus?.string === 'on';
   const isOffline = device.isOffline || false;
+  // オフライン中の異常状態は最後に受信した古い値なので、オフライン表示を優先する
+  const isFaulty = !isOffline && isDeviceFaulty(device);
+
+  const getFaultText = (): string => {
+    const description = device.properties['89'];
+    if (!description || description.string === 'no_fault') return texts.fault;
+    const value = formatPropertyValue(description, getPropertyDescriptor('89', propertyDescriptions, classCode));
+    return value ? `${texts.fault}: ${value}` : texts.fault;
+  };
+  const alertText = isOffline ? texts.offline : isFaulty ? getFaultText() : null;
 
   // 押した瞬間にスイッチを切り替え、確定までロックする
   const powerChange = usePendingPropertyChange(
@@ -88,10 +99,13 @@ export function DashboardCard({
     <Card
       className={cn(
         'py-1.5 px-2.5 border transition-all duration-200',
-        isOffline && 'opacity-50',
-        isOperational
-          ? 'border-teal-500/50 shadow-sm shadow-teal-500/10'
-          : 'border-border/60'
+        isOffline
+          ? 'border-dashed border-amber-500/70 bg-muted/40'
+          : isFaulty
+            ? 'border-red-500/70'
+            : isOperational
+              ? 'border-teal-500/50 shadow-sm shadow-teal-500/10'
+              : 'border-border/60'
       )}
       data-testid={`dashboard-card-${device.ip}-${device.eoj}`}
     >
@@ -105,12 +119,25 @@ export function DashboardCard({
               className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer text-left rounded-sm -m-1 p-1 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={onToggleExpand}
               aria-expanded={isExpanded}
-              aria-label={`${deviceName}: ${isExpanded ? texts.collapse : texts.expand}`}
+              aria-label={`${deviceName}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
               data-testid={`dashboard-card-expandable-${device.ip}-${device.eoj}`}
             >
               <DeviceIcon device={device} classCode={classCode} className="flex-shrink-0" />
+              {isFaulty && (
+                <TriangleAlert
+                  className="w-3.5 h-3.5 flex-shrink-0 text-red-600 dark:text-red-400"
+                  aria-hidden="true"
+                  data-testid="dashboard-fault-icon"
+                />
+              )}
               <span className="text-xs truncate flex-1">
-                {statusItems.length > 0 ? (
+                {/* オフライン中の値は最後に受信した古い値なので、現在値と誤解されないよう表示しない */}
+                {isOffline ? (
+                  <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
+                    <Unplug className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+                    <span>{texts.offline}</span>
+                  </span>
+                ) : statusItems.length > 0 ? (
                   statusItems.map((item, index) => (
                     <span key={index}>
                       {index > 0 && <span className="text-muted-foreground" aria-hidden="true"> / </span>}
@@ -125,14 +152,16 @@ export function DashboardCard({
           </TooltipTrigger>
           <TooltipContent>
             <p>{deviceName}</p>
+            {alertText && <p>{alertText}</p>}
           </TooltipContent>
         </Tooltip>
 
-        {isOperationSettable && operationStatus && (
+        {/* オフライン中は on/off が不明なので、off に見えるスイッチは出さない */}
+        {!isOffline && isOperationSettable && operationStatus && (
           <PropertySwitchControl
             value={powerChange.displayValue || 'off'}
             onChange={powerChange.change}
-            disabled={!isConnected || isOffline}
+            disabled={!isConnected}
             pending={powerChange.isPending}
             slow={powerChange.isSlow}
             error={powerChange.error}
@@ -146,6 +175,11 @@ export function DashboardCard({
       {isExpanded && (
         <div className="text-xs text-muted-foreground dark:text-foreground truncate mt-0.5" title={deviceName}>
           {deviceName}
+        </div>
+      )}
+      {isExpanded && isFaulty && (
+        <div className="text-xs text-red-600 dark:text-red-400 break-words mt-0.5">
+          {alertText}
         </div>
       )}
     </Card>
