@@ -125,6 +125,9 @@ func (l *DeviceLocations) Observe(id IDString, edt []byte) ([]byte, bool) {
 		}
 		return nil, false
 	}
+	if len(edt) == 0 {
+		return nil, false // 値のない不正な報告は無視する
+	}
 	if !isUnspecifiedLocation(edt) {
 		// ほかのアプリなどで「未定」にされた。意図した変更とみなし、古い場所を復元しない
 		delete(l.locations, id)

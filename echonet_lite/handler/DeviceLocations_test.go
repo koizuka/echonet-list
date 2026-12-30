@@ -225,6 +225,16 @@ func TestDeviceLocations_ForgetsWhenUndetermined(t *testing.T) {
 	f.assertNoMoreSets(1)
 }
 
+// 値のない不正な報告では、記憶を消さない
+func TestDeviceLocations_IgnoresEmptyReport(t *testing.T) {
+	f := newLocationFixture(t)
+	f.userSets(locKitchen1)
+	f.h.restoreLocationIfForgotten(f.device, Properties{{EPC: echonet_lite.EPCInstallationLocation}})
+	f.fake.setLocation(locUnspecified)
+	f.poll()
+	waitUntil(t, func() bool { return f.current() == locKitchen1 })
+}
+
 // 再設定の再送中にユーザーが場所を変えたら、そのあとに古い場所を送らない
 func TestDeviceLocations_UserChangeDuringRestoreWins(t *testing.T) {
 	f := newLocationFixture(t)
