@@ -18,7 +18,7 @@ import (
 const (
 	// DeviceLocationsFileName は、ユーザーが設定した設置場所を保存するファイル名
 	DeviceLocationsFileName = "device_locations.json"
-	// locationRestoreInterval は、同じ機器の設置場所を再設定する最短間隔。
+	// locationRestoreInterval は、同じ機器の設置場所を再設定する最短間隔（再起動するとリセットされる）。
 	// 成功と答えながら反映しない機器に、取得のたびに送り続けるのを防ぐ
 	locationRestoreInterval = 5 * time.Minute
 )
@@ -32,6 +32,7 @@ type DeviceLocations struct {
 	locations   map[IDString][]byte
 	lastRestore map[IDString]time.Time
 	now         func() time.Time
+	setLocks    sync.Map // 機器のキー -> *sync.Mutex
 }
 
 // NewDeviceLocations は、file に保存する DeviceLocations を作成する
@@ -125,6 +126,9 @@ func (l *DeviceLocations) Observe(id IDString, edt []byte) ([]byte, bool) {
 		return nil, false
 	}
 	if !isUnspecifiedLocation(edt) {
+		// ほかのアプリなどで「未定」にされた。意図した変更とみなし、古い場所を復元しない
+		delete(l.locations, id)
+		l.save()
 		return nil, false
 	}
 	now := l.now()
@@ -133,6 +137,23 @@ func (l *DeviceLocations) Observe(id IDString, edt []byte) ([]byte, bool) {
 	}
 	l.lastRestore[id] = now
 	return slices.Clone(remembered), true
+}
+
+// remembers は、記憶している設置場所が edt のままかを返す
+func (l *DeviceLocations) remembers(id IDString, edt []byte) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	current, ok := l.locations[id]
+	return ok && bytes.Equal(current, edt)
+}
+
+// lockDevice は、同じ機器への設置場所の SET を直列化する。
+// 再設定の再送が、あとから行われたユーザーの変更を上書きするのを防ぐ
+func (l *DeviceLocations) lockDevice(device IPAndEOJ) (unlock func()) {
+	v, _ := l.setLocks.LoadOrStore(device.Key(), &sync.Mutex{})
+	m := v.(*sync.Mutex)
+	m.Lock()
+	return m.Unlock
 }
 
 // isUnspecifiedLocation は「未指定」(0x00)かを返す
@@ -181,7 +202,11 @@ func (h *CommunicationHandler) restoreLocationIfForgotten(device IPAndEOJ, prope
 	}
 
 	// 受信処理の中から呼ばれるので、応答待ちで受信を止めないよう別の goroutine で送る
-	go func() {
+	h.locationRestores.Go(func() {
+		defer h.deviceLocations.lockDevice(device)()
+		if !h.deviceLocations.remembers(id, edt) {
+			return // 待っている間にユーザーが変更した
+		}
 		restore := Property{EPC: echonet_lite.EPCInstallationLocation, EDT: edt}
 		location := restore.EDTString(device.EOJ.ClassCode())
 		name := h.dataAccessor.DeviceStringWithAlias(device)
@@ -190,5 +215,5 @@ func (h *CommunicationHandler) restoreLocationIfForgotten(device IPAndEOJ, prope
 		if err != nil || len(result.Properties) == 0 {
 			slog.Warn("設置場所の再設定に失敗", "device", name, "location", location, "err", err)
 		}
-	}()
+	})
 }

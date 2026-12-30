@@ -28,6 +28,8 @@ type locationFakeDevice struct {
 	sets       []byte // 受信した SET の値
 	ignoreSets bool   // SET に成功と答えるが、値は変えない
 	dropSets   bool   // SET に応答しない
+	dropValue  byte   // この値の SET にだけ応答しない（0 なら無効）
+	refuseSets bool   // SET を拒否する（SetC_SNA）
 }
 
 func (f *locationFakeDevice) send(ip net.IP, msg *echonet_lite.ECHONETLiteMessage) error {
@@ -37,8 +39,13 @@ func (f *locationFakeDevice) send(ip net.IP, msg *echonet_lite.ECHONETLiteMessag
 	for _, p := range msg.Properties {
 		if msg.ESV == echonet_lite.ESVSetC {
 			f.sets = append(f.sets, p.EDT[0])
-			if f.dropSets {
+			if f.dropSets || (f.dropValue != 0 && p.EDT[0] == f.dropValue) {
 				return nil
+			}
+			if f.refuseSets {
+				resp.ESV = echonet_lite.ESVSetC_SNA
+				resp.Properties = append(resp.Properties, p)
+				continue
 			}
 			if !f.ignoreSets {
 				f.location = p.EDT[0]
@@ -101,6 +108,7 @@ func newLocationFixture(t *testing.T) *locationFixture {
 		localDevices:    DeviceProperties{echonet_lite.NodeProfileObject: EPCPropertyMap{}},
 	}
 	data.SetHookProcessor(h)
+	t.Cleanup(h.locationRestores.Wait)
 
 	f := &locationFixture{T: t, h: h, data: data, fake: fake, file: file}
 	f.device = f.addDevice("192.0.2.83")
@@ -143,7 +151,7 @@ func (f *locationFixture) current() byte {
 
 func (f *locationFixture) assertNoMoreSets(want int) {
 	f.Helper()
-	time.Sleep(100 * time.Millisecond)
+	f.h.locationRestores.Wait()
 	if got := f.fake.setCount(); got != want {
 		f.Fatalf("SET の送信回数 = %d, want %d", got, want)
 	}
@@ -206,6 +214,51 @@ func TestDeviceLocations_FollowsChangeMadeElsewhere(t *testing.T) {
 	waitUntil(t, func() bool { return f.current() == locDining })
 }
 
+// 別のアプリで「未定」にされた場合も、古い場所を復元しない
+func TestDeviceLocations_ForgetsWhenUndetermined(t *testing.T) {
+	f := newLocationFixture(t)
+	f.userSets(locKitchen1)
+	f.fake.setLocation(0xff)
+	f.poll()
+	f.fake.setLocation(locUnspecified)
+	f.poll()
+	f.assertNoMoreSets(1)
+}
+
+// 再設定の再送中にユーザーが場所を変えたら、そのあとに古い場所を送らない
+func TestDeviceLocations_UserChangeDuringRestoreWins(t *testing.T) {
+	f := newLocationFixture(t)
+	f.userSets(locKitchen1)
+	f.fake.mu.Lock()
+	f.fake.location, f.fake.dropValue = locUnspecified, locKitchen1
+	f.fake.mu.Unlock()
+	f.poll()
+	waitUntil(t, func() bool { return f.fake.setCount() >= 2 }) // 再設定の送信が始まった
+
+	f.userSets(locDining)
+	f.h.locationRestores.Wait()
+
+	f.fake.mu.Lock()
+	defer f.fake.mu.Unlock()
+	if last := f.fake.sets[len(f.fake.sets)-1]; last != locDining {
+		t.Errorf("最後に送った場所 = %02X, want %02X", last, locDining)
+	}
+}
+
+// 拒否された再設定を成功として登録しない
+func TestDeviceLocations_RefusedRestoreIsNotRegistered(t *testing.T) {
+	f := newLocationFixture(t)
+	f.userSets(locKitchen1)
+	f.fake.mu.Lock()
+	f.fake.location, f.fake.refuseSets = locUnspecified, true
+	f.fake.mu.Unlock()
+	f.poll()
+	f.assertNoMoreSets(2)
+	if got := f.current(); got != locUnspecified {
+		t.Errorf("拒否されたのに設置場所が %02X になっている", got)
+	}
+}
+
 // 成功と答えながら反映しない機器に、取得のたびに送り続けない
 func TestDeviceLocations_LimitsRepeatedRestore(t *testing.T) {
 	f := newLocationFixture(t)
@@ -234,7 +287,7 @@ func TestDeviceLocations_RetriesAfterInterval(t *testing.T) {
 	f.fake.mu.Unlock()
 	f.poll()
 	waitUntil(t, func() bool { return f.fake.setCount() >= 2 })
-	time.Sleep(f.h.session.SetRetryDeadline + 100*time.Millisecond) // 失敗が確定するまで
+	f.h.locationRestores.Wait() // 失敗が確定するまで
 
 	f.fake.mu.Lock()
 	f.fake.dropSets = false

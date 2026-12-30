@@ -21,15 +21,16 @@ type activeUpdateEntry struct {
 
 // CommunicationHandler は、ECHONET Lite 通信機能を担当する構造体
 type CommunicationHandler struct {
-	session         *Session                      // セッション
-	localDevices    DeviceProperties              // 自ノードが所有するデバイスのプロパティ
-	dataAccessor    DataAccessor                  // データアクセス機能
-	notifier        NotificationRelay             // 通知中継
-	ctx             context.Context               // コンテキスト
-	Debug           bool                          // デバッグモード
-	activeUpdatesMu sync.RWMutex                  // アクティブな更新処理の排他制御
-	activeUpdates   map[string]*activeUpdateEntry // IP+EOJ別のアクティブな更新処理 (key: "IP:ClassCode:InstanceCode")
-	deviceLocations *DeviceLocations              // ユーザーが設定した設置場所の記憶（nil なら復元しない）
+	session          *Session                      // セッション
+	localDevices     DeviceProperties              // 自ノードが所有するデバイスのプロパティ
+	dataAccessor     DataAccessor                  // データアクセス機能
+	notifier         NotificationRelay             // 通知中継
+	ctx              context.Context               // コンテキスト
+	Debug            bool                          // デバッグモード
+	activeUpdatesMu  sync.RWMutex                  // アクティブな更新処理の排他制御
+	activeUpdates    map[string]*activeUpdateEntry // IP+EOJ別のアクティブな更新処理 (key: "IP:ClassCode:InstanceCode")
+	deviceLocations  *DeviceLocations              // ユーザーが設定した設置場所の記憶（nil なら復元しない）
+	locationRestores sync.WaitGroup                // 実行中の設置場所の再設定
 }
 
 // NewCommunicationHandler は、CommunicationHandlerの新しいインスタンスを作成する
@@ -642,6 +643,9 @@ func (h *CommunicationHandler) GetProperties(device IPAndEOJ, EPCs []EPCType, sk
 
 // SetProperties は、ユーザーの操作でプロパティ値を設定する
 func (h *CommunicationHandler) SetProperties(device IPAndEOJ, properties Properties) (DeviceAndProperties, error) {
+	if _, ok := properties.FindEPC(echonet_lite.EPCInstallationLocation); ok && h.deviceLocations != nil {
+		defer h.deviceLocations.lockDevice(device)()
+	}
 	return h.setProperties(device, properties, true)
 }
 
