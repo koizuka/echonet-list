@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, Cloud, CloudRain, CloudSnow, CloudSun, Droplet, Sun } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getCurrentLocale } from '@/libs/languageHelper';
 
 interface Report {
@@ -79,10 +80,18 @@ export function DashboardWeather() {
       <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 whitespace-nowrap tabular-nums [&::-webkit-details-marker]:hidden">
         <span className="truncate font-medium">{name}</span>
         {forecast && (
-          <span className="flex shrink-0 items-center gap-1">
-            <ForecastIcon text={forecast} />
-            {ja ? '予報' : 'Forecast'}
-          </span>
+          // Radix ignores touch pointers, so touch devices keep using tap-to-expand only.
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="flex shrink-0 items-center gap-1">
+                <ForecastIcon text={forecast} />
+                {ja ? '予報' : 'Forecast'}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs whitespace-normal">
+              <span lang="ja">{forecast}</span>
+            </TooltipContent>
+          </Tooltip>
         )}
         <span className="ml-auto text-sm font-medium text-foreground">
           {temperature == null ? '—' : temperature.toFixed(1)}°C

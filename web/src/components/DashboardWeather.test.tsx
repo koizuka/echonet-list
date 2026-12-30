@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { DashboardWeather } from './DashboardWeather';
+
+const render = (ui: React.ReactElement) => rtlRender(ui, {
+  wrapper: ({ children }) => <TooltipProvider delayDuration={0}>{children}</TooltipProvider>,
+});
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -70,4 +75,23 @@ it.each([
   })));
   render(<DashboardWeather />);
   expect(await screen.findByLabelText(forecast)).toHaveClass(color);
+});
+
+it.each([
+  ['mouse', true],
+  ['touch', false],
+])('shows the forecast tooltip on %s hover: %s', async (pointerType, shown) => {
+  const forecast = 'くもり時々雨';
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    name: 'Test', temperature: 0, humidity: 85, observed: new Date().toISOString(), forecast,
+  })));
+  const { container } = render(<DashboardWeather />);
+  const icon = await screen.findByLabelText(forecast);
+  // jsdom has no PointerEvent.pointerType, so set it by hand.
+  const event = new MouseEvent('pointermove', { bubbles: true });
+  Object.defineProperty(event, 'pointerType', { value: pointerType });
+  fireEvent(icon, event);
+  if (shown) expect(await screen.findByRole('tooltip')).toHaveTextContent(forecast);
+  else expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  expect(container.querySelector('details')).not.toHaveAttribute('open');
 });
