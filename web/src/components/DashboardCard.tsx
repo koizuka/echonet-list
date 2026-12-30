@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { DeviceIcon } from '@/components/DeviceIcon';
 import { PropertySwitchControl } from './PropertyEditControls/PropertySwitchControl';
 import { getDashboardStatusProperties } from '@/libs/deviceTypeHelper';
-import { formatPropertyValue, getPropertyDescriptor, isDeviceFaulty, isPropertySettable } from '@/libs/propertyHelper';
+import { edtToHexString, formatPropertyValue, getPropertyDescriptor, isDeviceFaulty, isPropertySettable, shouldShowHexViewer } from '@/libs/propertyHelper';
 import { isTemperatureSensor, getTemperatureColor } from '@/libs/sensorPropertyHelper';
 import { deviceHasAlias } from '@/libs/deviceIdHelper';
 import { cn } from '@/libs/utils';
@@ -84,7 +84,13 @@ export function DashboardCard({
   const getFaultText = (): string => {
     const description = device.properties['89'];
     if (!description || description.string === 'no_fault') return texts.fault;
-    const value = formatPropertyValue(description, getPropertyDescriptor('89', propertyDescriptions, classCode));
+    const descriptor = getPropertyDescriptor('89', propertyDescriptions, classCode);
+    // 異常内容は範囲で定義されていて、別名は代表値にしかない。別名がない値はコードをそのまま表示する
+    if (shouldShowHexViewer(description, descriptor)) {
+      const hex = edtToHexString(description.EDT ?? '')?.replace(/\s/g, '');
+      return hex ? `${texts.fault}: 0x${hex}` : texts.fault;
+    }
+    const value = formatPropertyValue(description, descriptor);
     return value ? `${texts.fault}: ${value}` : texts.fault;
   };
   const alertText = isOffline ? texts.offline : isFaulty ? getFaultText() : null;

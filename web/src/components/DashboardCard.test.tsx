@@ -510,6 +510,12 @@ describe('DashboardCard', () => {
       expect(screen.getByText('Fault: repair_sensor_malfunction')).toBeInTheDocument();
     });
 
+    it('shows the raw code for a fault description without an alias', () => {
+      // 0x001F is within the sensor malfunction range, but only 0x001E has an alias
+      renderCard({ properties: faultProperties({ '89': { EDT: btoa(String.fromCharCode(0x00, 0x1f)) } }) }, true);
+      expect(screen.getByText('Fault: 0x001F')).toBeInTheDocument();
+    });
+
     it('omits a fault description that says no_fault', () => {
       renderCard({ properties: faultProperties({ '89': { string: 'no_fault' } }) }, true);
       expect(screen.getByText('Fault')).toBeInTheDocument();
