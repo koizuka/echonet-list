@@ -4,6 +4,7 @@ import (
 	"context"
 	"echonet-list/echonet_lite"
 	"echonet-list/echonet_lite/handler"
+	"echonet-list/internal/switchbot"
 	"echonet-list/protocol"
 	"encoding/json"
 	"testing"
@@ -79,5 +80,60 @@ func TestMeterHistory(t *testing.T) {
 		if h.IsOffline(entry.Device) {
 			t.Fatal("failed to recover")
 		}
+	}
+}
+
+func TestHumidifierBLEExpiry(t *testing.T) {
+	h, err := handler.NewECHONETLiteHandler(t.Context(), handler.ECHONETLieHandlerOptions{TestMode: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	h.ConfigureHumidifiers(map[byte]handler.Humidifier{1: {Name: "Mist", Location: []byte{10}}})
+	d := h.GetDataManagementHandler()
+	d.RegisterSensors([]byte{1})
+	d.UpdateSensors(1, 240, 37)
+	now := time.Now()
+	samples := make(humidifierSamples)
+	v := switchbot.HumidifierReading{Target: 50, Water: 1}
+	samples.update(d, 1, v, now)
+	var found bool
+	for _, entry := range d.ListDevices(handler.FilterCriteria{}) {
+		dev := entry.Device
+		if dev.EOJ.ClassCode() != echonet_lite.Humidifier_ClassCode {
+			if dev.EOJ.ClassCode() == echonet_lite.HumiditySensor_ClassCode {
+				p, ok := d.GetProperty(dev, 0xe0)
+				if !ok || p.EDT[0] != 37 {
+					t.Fatal("meter overwritten")
+				}
+			}
+			continue
+		}
+		found = true
+		if !d.IsOffline(dev) {
+			t.Fatal("BLE marked cloud online")
+		}
+		d.SetOffline(dev, false)
+		for epc, want := range map[echonet_lite.EPCType]string{0xc0: "50%", 0xc5: "low"} {
+			p, ok := d.GetProperty(dev, epc)
+			if !ok || protocol.MakePropertyData(dev.EOJ.ClassCode(), *p).String != want || !d.HasEPCInPropertyMap(dev, handler.GetPropertyMap, epc) || d.HasEPCInPropertyMap(dev, handler.SetPropertyMap, epc) {
+				t.Fatalf("invalid property %x", epc)
+			}
+		}
+		samples.update(d, 1, v, now.Add(time.Minute))
+		samples.expire(d, now.Add(meterTimeout))
+		if len(samples) != 1 {
+			t.Fatal("identical reading did not renew freshness")
+		}
+		samples.expire(d, now.Add(time.Minute+meterTimeout))
+		for _, epc := range []echonet_lite.EPCType{0xc0, 0xc5} {
+			p, ok := d.GetProperty(dev, epc)
+			if !ok || len(p.EDT) != 0 || d.IsOffline(dev) {
+				t.Fatal("expiry affected cloud state or retained old data")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("missing humidifier")
 	}
 }

@@ -48,11 +48,20 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 	}
 
 	var humidifiers map[byte]handler.Humidifier
+	var humidifierBLE switchbot.Meters
 	var catalog switchbot.Catalog
 	var syncNames bool
 	if cfg != nil {
 		var err error
 		humidifiers, err = configuredHumidifiers(cfg.SwitchBot.Humidifiers)
+		if err != nil {
+			return nil, err
+		}
+		addresses := make(map[string]int, len(cfg.SwitchBot.Humidifiers))
+		for id, c := range cfg.SwitchBot.Humidifiers {
+			addresses[id] = c.Instance
+		}
+		humidifierBLE, err = switchbot.NewMeters(addresses)
 		if err != nil {
 			return nil, err
 		}
@@ -108,8 +117,8 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 	}()
 
 	var stop func()
-	if len(catalog) > 0 || syncNames {
-		stop = startCatalog(ctx, catalog, syncNames, liteHandler.GetDataManagementHandler())
+	if len(catalog) > 0 || syncNames || len(humidifierBLE) > 0 {
+		stop = startCatalog(ctx, catalog, syncNames, humidifierBLE, liteHandler.GetDataManagementHandler())
 	}
 	if len(humidifiers) > 0 {
 		pollCtx, cancel := context.WithCancel(ctx)

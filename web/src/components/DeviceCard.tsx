@@ -131,11 +131,15 @@ export function DeviceCard({
 
   // Get primary properties in sorted order (Operation Status first)
   const nativeMode = device.cloudName && classCode === '0139' && device.properties.F0?.string && isPropertySettable('F0', device);
-  const primaryProps = getSortedPrimaryProperties(device).filter(([epc, value]) =>
-    !(nativeMode && epc === 'C1') &&
-    !(device.cloudName && epc === 'B4' && !value.EDT && value.number == null)
-  );
-  if (nativeMode) primaryProps.push(['F0', device.properties.F0]);
+  const primaryProps = getSortedPrimaryProperties(device).filter(([epc, value]) => {
+    if (!device.cloudName) return true;
+    if (epc === 'C1') return !nativeMode;
+    if (epc === 'C0') return value.number != null && ['sleep', 'humidity'].includes(device.properties.F0?.string ?? '');
+    if (epc === 'C5') return !!value.string;
+    return epc !== 'B4' || !!value.EDT || value.number != null;
+  });
+  if (nativeMode) primaryProps.splice(primaryProps[0]?.[0] === '80' ? 1 : 0, 0, ['F0', device.properties.F0]);
+  const hasBLE = primaryProps.some(([epc]) => epc === 'C0' || epc === 'C5');
   const canEdit = (epc: string) => isConnected && !device.isOffline &&
     !(device.cloudName && (epc === 'C1' || epc === 'F0') && device.properties['80']?.string !== 'on');
   const secondaryProps = Object.entries(device.properties).filter(([epc, value]) =>
@@ -260,7 +264,7 @@ export function DeviceCard({
             {device.meterName ? (
               <><Bluetooth className="size-3.5" aria-hidden="true" />{texts.switchBotBLE}</>
             ) : (
-              <><Cloud className="size-3.5" aria-hidden="true" />{texts.switchBotCloud}</>
+              <><Cloud className="size-3.5" aria-hidden="true" />{texts.switchBotCloud}{hasBLE && ' + BLE'}</>
             )}
           </Badge>
         )}

@@ -87,6 +87,35 @@ describe('DeviceCard', () => {
     expect(screen.queryByTestId('alias-select-trigger-C1')).toBeNull();
   });
 
+  it.each([true, false])('shows fresh read-only BLE target and water below the mode (expanded: %s)', expanded => {
+    vi.mocked(getCurrentLocale).mockReturnValue('ja');
+    const descriptions = { '0139': { classCode: '0139', properties: {
+      F0: { description: '運転モード', aliases: { sleep: 'Bg==' } },
+      C0: { description: '目標湿度' },
+      C5: { description: 'タンク水量', aliasTranslations: { low: '少' } },
+    } } };
+    const card = (mode: string, fresh: boolean) => {
+      const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
+        '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(1, 0xf0)) },
+        C0: fresh ? { number: 50, string: '50%' } : {}, C5: fresh ? { string: 'low' } : {}, F0: { string: mode },
+      } };
+      return <DeviceCard device={device} devices={{}} isExpanded={expanded} aliases={{}}
+        onToggleExpansion={vi.fn()} propertyDescriptions={descriptions} getDeviceClassCode={d => d.eoj.slice(0, 4)}
+        onPropertyChange={mockOnPropertyChange} />;
+    };
+    const { rerender } = render(card('sleep', true));
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByText('少')).toBeInTheDocument();
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    if (expanded) expect(screen.getByText('SwitchBot中継 · クラウドAPI + BLE')).toBeInTheDocument();
+    rerender(card('level1', true));
+    expect(screen.queryByText('50%')).toBeNull();
+    expect(screen.getByText('少')).toBeInTheDocument();
+    rerender(card('humidity', false));
+    expect(screen.queryByText('50%')).toBeNull();
+    expect(screen.queryByText('少')).toBeNull();
+  });
+
   describe('SwitchBot gateway details', () => {
     it.each([
       ['ja', 'SwitchBot中継 · BLE', 'SwitchBot中継 · クラウドAPI'],

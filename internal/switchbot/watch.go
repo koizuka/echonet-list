@@ -34,13 +34,40 @@ func NewMeters(entries map[string]int) (Meters, error) {
 	return meters, nil
 }
 
+// HumidifierReading contains only the fields sourced from BLE. Negative values
+// mean no applicable target or no tank, distinct from zero and empty.
+type HumidifierReading struct {
+	Target int
+	Water  int
+}
+
+func humidifierReading(m []byte) *HumidifierReading {
+	if len(m) < 17 {
+		return nil
+	}
+	v := &HumidifierReading{Target: -1, Water: int(m[11] & 3)}
+	if m[8]&4 != 0 {
+		v.Water = -1
+	}
+	mode, target := m[7]&15, int(m[16]&127)
+	if (mode == 5 || mode == 6) && target <= 100 {
+		v.Target = target
+	}
+	return v
+}
+
 type Sample struct {
 	Instance byte
 	Reading
+	Humidifier *HumidifierReading
 }
 
 // Receiver swaps immutable address maps without interrupting discovery.
-type Receiver struct{ meters atomic.Pointer[Meters] }
+type Receiver struct {
+	meters atomic.Pointer[Meters]
+	// Immutable after startup, separate from the dynamically refreshed meters.
+	Humidifiers Meters
+}
 
 func (r *Receiver) Configure(m Meters) { r.meters.Store(&m) }
 
@@ -49,8 +76,25 @@ func (r *Receiver) Configure(m Meters) { r.meters.Store(&m) }
 func (r *Receiver) Watch(ctx context.Context, out chan<- Sample) {
 	for ctx.Err() == nil {
 		models := map[byte]string{}
+		humidifierModels := map[byte]bool{}
 		err := discover(ctx, func() {}, 0, func(ev *dbus.Signal) {
 			path, p := deviceUpdate(ev)
+			if n, configured := r.Humidifiers[path]; configured {
+				s, m := advertisement(p)
+				if len(s) > 0 {
+					id := s[0] & 127
+					humidifierModels[n] = id == 0x23 || id == 0x03
+				}
+				if humidifierModels[n] {
+					if v := humidifierReading(m); v != nil {
+						select {
+						case out <- Sample{Instance: n, Humidifier: v}:
+						case <-ctx.Done():
+						}
+					}
+				}
+				return
+			}
 			n, ok := (*r.meters.Load())[path]
 			if !ok {
 				return
@@ -61,7 +105,7 @@ func (r *Receiver) Watch(ctx context.Context, out chan<- Sample) {
 			}
 			if value, ok := measurement(models[n], s, manufacturer); ok {
 				select {
-				case out <- Sample{n, value}:
+				case out <- Sample{Instance: n, Reading: value}:
 				case <-ctx.Done():
 				}
 			}
