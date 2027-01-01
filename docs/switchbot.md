@@ -102,6 +102,6 @@ location = "living2"
 
 名前同期を有効にすると、登録されたブラインドポールをローカルの電動ブラインド・日よけクラス（0260）に追加します。温湿度計と共通の台帳で番号を保持します。設置場所（81）だけが編集可能です。電源操作がないためダッシュボードには表示しません。
 
-[BLE広告](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/blindtilt.md)の位置 p は下向き全閉が0、水平が50、上向き全閉が100です。カードは独自プロパティで向き（F0）、開き具合（F1、2 × min(p, 100 − p) %）、電池残量（F2）を表示します。未校正時は開き具合を表示しません。詳細には明るさレベル（F3、0〜15）と動作状態（F4）も表示します。位置の受信が2分途絶えるとオフラインになります。
+[BLE広告](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/blindtilt.md)の位置 p は下向き全閉が0、水平が50、上向き全閉が100です。カードは独自プロパティで向き（F0）、開き具合（F1、2 × min(p, 100 − p) %）、電池残量（F2）、明るさレベル（F3、0〜15）を表示します。未校正時は開き具合を表示しません。詳細には動作状態（F4）も表示します。位置の受信が2分途絶えるとオフラインになります。
 
 これは読み取り専用のローカル表現で、[電動ブラインドの標準操作](https://echonet.jp/wp/wp-content/uploads/pdf/General/Standard/Release/Release_P/Appendix_Release_P.pdf#page=184)（E0）や[クラウドの開閉コマンド](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/curtains-blinds/blind-tilt.md)には対応していません。
