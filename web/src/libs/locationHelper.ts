@@ -404,15 +404,12 @@ export function groupDevicesByLocationId(
  * - Have settable operation status (can be controlled via on/off switch)
  */
 export function isDashboardDevice(device: Device): boolean {
-  // A local meter has two EOJs. Its temperature card also shows the humidity.
-  if (device.meterName) return device.eoj.startsWith('0011:');
-  return !isNodeProfileDevice(device) && (isOperationStatusSettable(device)
-    || /^(0011|0012):/.test(device.eoj));
+  return !isNodeProfileDevice(device) && isOperationStatusSettable(device);
 }
 
 /**
  * Get devices for Dashboard view, grouped by installation location
- * Includes read-only temperature and humidity sensors alongside controllable devices
+ * Excludes Node Profile devices and devices without settable operation status
  * Returns devices sorted within each location group
  */
 export function getDashboardDevicesGroupedByLocation(
@@ -455,10 +452,7 @@ export function getDevicesForTab(
   let filteredDevices: Device[];
 
   if (tabId === 'Dashboard') {
-    // Dashboard shows all devices except Node Profile
-    filteredDevices = Object.values(devices).filter(device =>
-      !isNodeProfileDevice(device)
-    );
+    filteredDevices = Object.values(devices).filter(isDashboardDevice);
   } else if (tabId === 'All') {
     // Show all devices including Node Profile in the 'All' tab
     filteredDevices = Object.values(devices);

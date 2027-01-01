@@ -145,30 +145,8 @@ export function isPropertySettable(epc: string, device: Device): boolean {
     return false;
   }
 
-  try {
-    // Decode the Base64 EDT to get the property map bytes
-    const mapBytes = atob(setPropertyMap.EDT);
-
-    // First byte is the number of properties
-    if (mapBytes.length < 1) {
-      return false;
-    }
-
-    const propertyCount = mapBytes.charCodeAt(0);
-
-    // Check if EPC is in the list
-    const epcCode = parseInt(epc, 16);
-    for (let i = 1; i <= propertyCount && i < mapBytes.length; i++) {
-      if (mapBytes.charCodeAt(i) === epcCode) {
-        return true;
-      }
-    }
-
-    return false;
-  } catch (error) {
-    console.warn(`Failed to parse Set Property Map for device ${device.ip} ${device.eoj}:`, error);
-    return false;
-  }
+  const codes = decodePropertyMap(setPropertyMap.EDT, `Failed to parse Set Property Map for device ${device.ip} ${device.eoj}:`);
+  return codes?.includes(epc.toUpperCase()) ?? false;
 }
 
 /**
@@ -353,7 +331,7 @@ export function isOperationStatusSettable(device: Device): boolean {
  * @param edt Base64 encoded EDT data
  * @returns Array of EPC codes (hex strings) or null if parsing fails
  */
-export function decodePropertyMap(edt: string): string[] | null {
+export function decodePropertyMap(edt: string, warning = 'Failed to decode property map:'): string[] | null {
   if (!edt) return null;
 
   try {
@@ -395,7 +373,7 @@ export function decodePropertyMap(edt: string): string[] | null {
 
     return epcs;
   } catch (error) {
-    console.warn('Failed to decode property map:', error);
+    console.warn(warning, error);
     return null;
   }
 }
