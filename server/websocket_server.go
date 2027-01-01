@@ -956,6 +956,7 @@ func (ws *WebSocketServer) toProtocolDevice(device echonet_lite.IPAndEOJ, proper
 	if ws.handler != nil {
 		if data := ws.handler.GetDataManagementHandler(); data != nil {
 			result.MeterName = data.MeterName(device)
+			result.CloudName = data.CloudHumidifierName(device)
 		}
 	}
 	return result
@@ -1304,7 +1305,7 @@ func (ws *WebSocketServer) listenForNotifications() {
 					false, // Device is online when added
 				)
 
-				if data := ws.handler.GetDataManagementHandler(); data != nil && data.MeterName(device) != "" {
+				if data := ws.handler.GetDataManagementHandler(); data != nil && (data.MeterName(device) != "" || data.CloudHumidifierName(device) != "") {
 					for _, entry := range data.ListDevices(handler.FilterCriteria{Device: handler.DeviceSpecifierFromIPAndEOJ(device)}) {
 						protoDevice = ws.toProtocolDevice(device, entry.Properties)
 					}

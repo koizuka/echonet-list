@@ -65,3 +65,19 @@ systemd の [Service] に次の2行を追加すると、登録済みのいずれ
 RuntimeDirectory=echonet-switchbot
 Environment=SWITCHBOT_HEARTBEAT=/run/echonet-switchbot/last-sample
 ```
+
+## 加湿器の電源操作（任意）
+
+温湿度計の自動登録とは別に、操作を許可する機器だけを設定する。上記の systemd 認証ファイルが必要。WebSocket から操作できる利用者は加湿器も操作できるため、アクセス先を確認してから有効にする。以下は架空の例。
+
+```toml
+[switchbot.humidifiers."AABBCCDDEE01"]
+instance = 1
+name = "Living humidifier"
+location = "living2"
+```
+
+- 対応 API 種別は Humidifier と Humidifier2。番号は加湿器内で一意の 1〜127。名前と初期設置場所は設定ファイルから取得する。Web で変更した設置場所は機器番号ごとに保持する。
+- 起動後と毎分の状態取得は読み取り専用。API からの OFF 報告だけでは、コンセントが抜けているか判別できない。取得失敗・操作結果未確認時はオフラインにし、次回の取得成功で復帰する。
+- 操作時は対象 ID・機種と電源状態を再取得する。必要なときだけ電源コマンドを1回送り、状態取得で確認する。コマンドの自動再送はしない。
+- 内部オブジェクト 0139 の電源（80）と設置場所（81）に対応。加湿設定（C0/C1）は未対応で、規格の完全実装ではない。LAN への公開は行わない。

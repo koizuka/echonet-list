@@ -37,6 +37,7 @@ function getDeviceTypeName(classCode: string): string {
   const deviceTypes: Record<string, string> = {
     '0011': 'Temperature Sensor',
     '0012': 'Humidity Sensor',
+    '0139': 'Humidifier',
     '0130': 'Air Conditioner',
     '027B': 'Floor Heating',
     '0291': 'Lighting',

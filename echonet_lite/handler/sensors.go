@@ -5,6 +5,7 @@ import (
 	"echonet-list/echonet_lite"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"time"
@@ -66,18 +67,25 @@ func (d *DataManagementHandler) RegisterSensors(instances []byte) {
 			list = append(list, dev.EOJ)
 		}
 	}
+	for _, eoj := range slices.Sorted(maps.Keys(d.humidifiers)) {
+		list = append(list, eoj)
+	}
 	// D6 reports the total count but carries at most 84 EOJs. D5 is announcement-only.
 	short := list[:min(len(list), 84)]
 	edt := short.EDT()
-	edt[0] = byte(len(list))
+	edt[0] = byte(min(len(list), 255))
 	// Part 2 §6 (5), (8): D4 includes the node profile, D7 excludes it.
 	classes := []byte{2, 0, 0x11, 0, 0x12}
-	if len(list) == 0 {
+	if len(instances) == 0 {
 		classes = []byte{0}
+	}
+	if len(d.humidifiers) > 0 {
+		classes[0]++
+		classes = append(classes, 1, 0x39)
 	}
 	props := sensorProperties(nil, PropertyMap{0x80: {}, 0xd5: {}}, sensorIdentity(),
 		Property{EPC: echonet_lite.EPC_NPO_VersionInfo, EDT: append(echonet_lite.ECHONETLite_Version.EDT(), 0)},
-		Property{EPC: echonet_lite.EPC_NPO_SelfNodeInstances, EDT: []byte{0, 0, byte(len(list))}},
+		Property{EPC: echonet_lite.EPC_NPO_SelfNodeInstances, EDT: []byte{0, byte(len(list) >> 8), byte(len(list))}},
 		Property{EPC: echonet_lite.EPC_NPO_SelfNodeClasses, EDT: []byte{0, classes[0] + 1}},
 		Property{EPC: echonet_lite.EPC_NPO_SelfNodeClassListS, EDT: classes},
 		Property{EPC: echonet_lite.EPC_NPO_SelfNodeInstanceListS, EDT: edt})
@@ -166,7 +174,11 @@ func (h *CommunicationHandler) setSensorLocation(dev IPAndEOJ, props Properties)
 	if len(edt) != 1 || (edt[0] > 0 && edt[0] < 8) || (edt[0] >= 128 && edt[0] != 255) {
 		return DeviceAndProperties{}, fmt.Errorf("invalid installation location")
 	}
-	pair := sensorPair(byte(dev.EOJ.InstanceCode()))
+	sensors := sensorPair(byte(dev.EOJ.InstanceCode()))
+	pair := sensors[:]
+	if dev.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode {
+		pair = []IPAndEOJ{dev}
+	}
 	defer l.lockDevice(pair[0])()
 	id := h.dataAccessor.GetIDString(pair[0])
 	if id == "" {

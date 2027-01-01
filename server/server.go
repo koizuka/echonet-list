@@ -47,10 +47,15 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 		}
 	}
 
+	var humidifiers map[byte]handler.Humidifier
 	var catalog switchbot.Catalog
 	var syncNames bool
 	if cfg != nil {
 		var err error
+		humidifiers, err = configuredHumidifiers(cfg.SwitchBot.Humidifiers)
+		if err != nil {
+			return nil, err
+		}
 		syncNames = cfg.SwitchBot.Sync
 		path := ""
 		if syncNames {
@@ -68,6 +73,9 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 	}
 
 	// メインループの開始
+	if len(humidifiers) > 0 {
+		liteHandler.ConfigureHumidifiers(humidifiers)
+	}
 	liteHandler.StartMainLoop()
 
 	// 通知を監視するゴルーチン
@@ -102,6 +110,19 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 	var stop func()
 	if len(catalog) > 0 || syncNames {
 		stop = startCatalog(ctx, catalog, syncNames, liteHandler.GetDataManagementHandler())
+	}
+	if len(humidifiers) > 0 {
+		pollCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); liteHandler.GetDataManagementHandler().PollHumidifiers(pollCtx) }()
+		stopBLE := stop
+		stop = func() {
+			cancel()
+			<-done
+			if stopBLE != nil {
+				stopBLE()
+			}
+		}
 	}
 	return &Server{
 		stopMeters:  stop,

@@ -83,6 +83,20 @@ describe('DashboardCard', () => {
     });
   });
 
+  it.each([true, false])('shows the cloud power switch only with a status (offline: %s)', isOffline => {
+    const device = createDevice({ cloudName: 'Study humidifier', eoj: '0139:2', isOffline });
+    renderWithTooltip(<DashboardCard device={device} devices={{}} aliases={{}}
+      onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
+    if (isOffline) {
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+    } else {
+      expect(screen.getByText('Study humidifier')).toBeInTheDocument();
+      expect(screen.getByRole('switch')).toBeInTheDocument();
+    }
+    expect(mockOnPropertyChange).not.toHaveBeenCalled();
+  });
+
   describe('localization', () => {
     it('should label the expand toggle in Japanese for a Japanese locale', () => {
       vi.mocked(getCurrentLocale).mockReturnValue('ja');

@@ -45,7 +45,7 @@ export function DashboardCard({
 }: DashboardCardProps) {
   const classCode = device.eoj.split(':')[0];
   const aliasInfo = deviceHasAlias(device, devices, aliases);
-  const deviceName = aliasInfo.aliasName || device.name;
+  const deviceName = aliasInfo.aliasName || device.cloudName || device.name;
   const texts = messages[getCurrentLocale()];
 
   // Get operation status for on/off control
@@ -143,6 +143,10 @@ export function DashboardCard({
                     <Unplug className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
                     <span>{texts.offline}</span>
                   </span>
+                ) : device.cloudName ? (
+                  <span title={getCurrentLocale() === 'ja' ? 'SwitchBot の報告値（通電は未確認）' : 'SwitchBot report · mains power unverified'}>
+                    {deviceName}
+                  </span>
                 ) : statusItems.length > 0 ? (
                   statusItems.map((item, index) => (
                     <span key={index}>
@@ -178,7 +182,7 @@ export function DashboardCard({
       </div>
 
       {/* Line 2: Device name (only when expanded) */}
-      {isExpanded && (
+      {isExpanded && (!device.cloudName || isOffline) && (
         <div className="text-xs text-muted-foreground dark:text-foreground truncate mt-0.5" title={deviceName}>
           {deviceName}
         </div>

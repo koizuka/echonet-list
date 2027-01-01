@@ -2,6 +2,7 @@
 
 export type Device = {
   meterName?: string;
+  cloudName?: string;
   ip: string;
   eoj: string;
   name: string;
