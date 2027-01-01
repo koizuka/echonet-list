@@ -65,7 +65,7 @@ describe('PropertyEditor', () => {
     mockOnPropertyChange.mockClear();
   });
 
-  it.each(['ja', 'en'] as const)('shows native mode without making it a level option (%s)', async lang => {
+  it.each(['ja', 'en'] as const)('shows native mode as the selected read-only option (%s)', async lang => {
     vi.mocked(getCurrentLocale).mockReturnValue(lang);
     const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
       '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(1, 0xc1)) }, F0: { string: 'sleep' },
@@ -87,8 +87,12 @@ describe('PropertyEditor', () => {
     await withSelectDOM(async () => {
       fireEvent.keyDown(trigger, { key: 'Enter' });
       const option = await screen.findByTestId('alias-option-low');
-      expect(screen.getAllByRole('option')).toHaveLength(4);
-      expect(screen.queryByTestId('alias-option-sleep')).toBeNull();
+      expect(screen.getAllByRole('option')).toHaveLength(5);
+      const current = screen.getByRole('option', { name: trigger.textContent ?? '' });
+      expect(current).toHaveAttribute('data-state', 'checked');
+      expect(current).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.keyDown(current, { key: 'Enter' });
+      expect(mockOnPropertyChange).not.toHaveBeenCalled();
       fireEvent.keyDown(option, { key: 'Enter' });
     });
     await waitFor(() => expect(mockOnPropertyChange).toHaveBeenCalledWith('192.168.1.100 0139:1', 'C1', { string: 'low' }));

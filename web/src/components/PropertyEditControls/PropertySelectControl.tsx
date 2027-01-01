@@ -43,6 +43,9 @@ export function PropertySelectControl({
   error = null,
 }: PropertySelectControlProps) {
   const currentLang = getCurrentLocale();
+  // Native modes without a writable alias still need a selected Radix item.
+  const readOnlyLabel = !value ? currentLabel : undefined;
+  const currentItem = '__reported_mode__';
   
   // Function to get display text for an alias
   const getDisplayText = (aliasName: string) => {
@@ -60,17 +63,21 @@ export function PropertySelectControl({
   return (
     <div className="inline-flex items-center gap-1.5">
     <Select
-      value={value || ''}
-      onValueChange={onChange}
+      value={readOnlyLabel ? currentItem : value}
+      onValueChange={next => {
+        if (Object.prototype.hasOwnProperty.call(aliases, next)) onChange(next);
+      }}
       disabled={disabled || pending}
     >
       <SelectTrigger className={currentLabel ? "h-7 w-auto min-w-[120px] gap-2" : "h-7 w-[120px]"} data-testid={testId}>
-        {/* Radix renders `placeholder` (not children) while the value is empty */}
-        <SelectValue placeholder={currentLabel ?? messages[currentLang].placeholder}>
-          {value ? getDisplayText(value) : null}
+        <SelectValue placeholder={messages[currentLang].placeholder}>
+          {value ? getDisplayText(value) : readOnlyLabel}
         </SelectValue>
       </SelectTrigger>
       <SelectContent data-testid={testId ? `${testId}-content` : undefined}>
+        {readOnlyLabel && (
+          <SelectItem value={currentItem} disabled>{readOnlyLabel}</SelectItem>
+        )}
         {Object.keys(aliases).map((aliasName) => (
           <SelectItem key={aliasName} value={aliasName} data-testid={`alias-option-${aliasName}`}>
             {getDisplayText(aliasName)}
