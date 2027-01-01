@@ -132,7 +132,7 @@ func blindReached(start, target, actual byte) bool {
 	if actual == target {
 		return true
 	}
-	if target == 0 || target == 50 || target == 100 || actual == 50 || (actual < 50) != (target < 50) {
+	if target == 0 || target == 50 || target == 100 || actual == 0 || actual == 50 || actual == 100 || (actual < 50) != (target < 50) {
 		return false
 	}
 	movedToward := start < target && actual > start || start > target && actual < start

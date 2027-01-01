@@ -112,6 +112,8 @@ func TestBlindStopConfirmation(t *testing.T) {
 		{"too far", 50, 18, 20, false, false},
 		{"moving", 50, 18, 19, true, false},
 		{"horizontal", 36, 50, 49, false, false},
+		{"unexpected down closure", 2, 1, 0, false, false},
+		{"unexpected up closure", 98, 99, 100, false, false},
 		{"down closed", 36, 0, 1, false, false},
 		{"up closed", 75, 100, 99, false, false},
 		{"wrong orientation", 60, 49, 50, false, false},
