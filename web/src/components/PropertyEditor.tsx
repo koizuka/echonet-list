@@ -1,3 +1,4 @@
+import { EvaporativeModeControl } from './PropertyEditControls/EvaporativeModeControl';
 import { useState } from 'react';
 import { usePendingPropertyChange } from '@/hooks/usePendingPropertyChange';
 import { PropertySwitchControl } from './PropertyEditControls/PropertySwitchControl';
@@ -207,6 +208,11 @@ export function PropertyEditor({
 
   // Render appropriate control based on type
   const renderPropertyControl = () => {
+    if (device.cloudName && classCode === '0139' && epc === 'F0' && isPropertySettable(epc, device)) {
+      const disabled = !isConnectionActive || !!device.isOffline || device.properties['80']?.string !== 'on';
+      // Drop an unfinished manual selection if power or connectivity changes.
+      return <EvaporativeModeControl key={disabled ? 'locked' : currentValue.string} change={aliasChange} disabled={disabled} />;
+    }
     switch (controlType) {
       case 'display':
         if (currentLabel) return <span>{currentLabel}</span>;

@@ -33,8 +33,9 @@ function roomHubHumidity(device: Device, devices: Record<string, Device>) {
 }
 
 const shortModes: Record<string, [string, string]> = {
-  level3: ['Lv3', 'Lv3'], humidity: ['指定', 'Target'], sleep: ['睡眠', 'Sleep'],
-  drying: ['乾燥', 'Dry'], autoMode: ['自動', 'Auto'],
+  level1: ['静か', 'Quiet'], level2: ['弱', 'Low'], level3: ['中', 'Med'], level4: ['強', 'High'],
+  humidity: ['おまかせ', 'Auto'], sleep: ['睡眠', 'Sleep'],
+  drying: ['乾燥', 'Dry'], autoMode: ['のど肌', 'Skin'],
 };
 
 interface DashboardCardProps {
@@ -102,9 +103,11 @@ export function DashboardCard({
     }
     const level = device.properties.C1;
     const native = device.properties.F0?.string;
-    const mode = level?.string
+    const mode = native && shortModes[native]
+      ? shortModes[native][getCurrentLocale() === 'ja' ? 0 : 1]
+      : level?.string
       ? formatPropertyValue(level, getPropertyDescriptor('C1', propertyDescriptions, classCode))
-      : native && shortModes[native]?.[getCurrentLocale() === 'ja' ? 0 : 1];
+      : undefined;
     if (mode) statusItems.push({ value: mode, colorClass: 'text-muted-foreground' });
   }
 

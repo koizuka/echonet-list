@@ -86,7 +86,7 @@ func TestHumidifierLevels(t *testing.T) {
 			level     byte
 			mode, eff int
 			param     string
-		}{{0x31, 4, 34, "101"}, {0x32, 3, 67, "102"}, {0x33, 1, 100, "103"}, {0x70, 7, 0, "auto"}} {
+		}{{0x31, 3, 34, "101"}, {0x32, 2, 67, "102"}, {0x33, 1, 100, "103"}, {0x70, 5, 0, "auto"}} {
 			for _, evap := range []bool{false, true} {
 				status := api.DeviceStatus{ID: "a", Power: "on", Type: api.Humidifier, Humidity: 42}
 				param := tc.param
@@ -123,6 +123,43 @@ func TestHumidifierUnconfirmed(t *testing.T) {
 			}
 			require.Len(t, c.commands, 1)
 			require.Equal(t, 4, c.reads)
+		}
+	})
+}
+
+func TestNativeHumidifierModes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for mode, level := range []byte{0, 0x33, 0x32, 0x31, 0, 0x70, 0, 0} {
+			if mode == 0 {
+				continue
+			}
+			before := api.DeviceStatus{ID: "a", Type: api.EvaporativeHumidifier, Power: "on"}
+			after := before
+			require.NoError(t, json.Unmarshal([]byte(strconv.Itoa(mode)), &after.Mode))
+			c := &fakeCloud{statuses: []api.DeviceStatus{before, after}}
+			h := Humidifier{id: "a", client: c}
+			state, err := h.Set(t.Context(), 0xf0, byte(mode))
+			require.NoError(t, err)
+			require.Equal(t, level, state.Level)
+			require.Equal(t, byte(mode), state.Mode)
+			require.Len(t, c.commands, 1)
+			require.Equal(t, `{"mode":`+strconv.Itoa(mode)+"}", c.commands[0].Parameter)
+			_, err = h.Set(t.Context(), 0xf0, byte(mode))
+			require.NoError(t, err)
+			require.Len(t, c.commands, 1)
+		}
+		for _, tc := range []struct {
+			typ   api.PhysicalDeviceType
+			power api.PowerState
+			mode  byte
+		}{
+			{api.Humidifier, "on", 6}, {api.EvaporativeHumidifier, "off", 1}, {api.EvaporativeHumidifier, "on", 8},
+		} {
+			c := &fakeCloud{statuses: []api.DeviceStatus{{ID: "a", Type: tc.typ, Power: tc.power}}}
+			h := Humidifier{id: "a", client: c}
+			_, err := h.Set(t.Context(), 0xf0, tc.mode)
+			require.Error(t, err)
+			require.Empty(t, c.commands)
 		}
 	})
 }

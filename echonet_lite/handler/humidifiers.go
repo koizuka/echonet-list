@@ -104,6 +104,11 @@ func (d *DataManagementHandler) syncPower(parent context.Context, dev IPAndEOJ, 
 	if state.Mode > 0 {
 		props[2].EDT = []byte{state.Mode}
 	}
+	set := PropertyMap{0x80: {}, 0x81: {}, 0xc1: {}}
+	if state.Mode != 0 {
+		set.Set(0xf0)
+	}
+	props = append(props, Property{EPC: echonet_lite.EPCSetPropertyMap, EDT: set.Encode()})
 	d.RegisterProperties(dev, props)
 	d.SetOffline(dev, false)
 	return DeviceAndProperties{Device: dev, Properties: props}, err
@@ -139,7 +144,8 @@ func (h *CommunicationHandler) setHumidifier(dev IPAndEOJ, props Properties) (De
 		return h.setSensorLocation(dev, props)
 	}
 	v := p.EDT[0]
-	if !(p.EPC == 0x80 && (v == 0x30 || v == 0x31) || p.EPC == 0xc1 && (v == 0x31 || v == 0x32 || v == 0x33 || v == 0x70)) {
+	native := p.EPC == 0xf0 && v >= 1 && v <= 7 && d.HasEPCInPropertyMap(dev, SetPropertyMap, 0xf0)
+	if !(native || p.EPC == 0x80 && (v == 0x30 || v == 0x31) || p.EPC == 0xc1 && (v == 0x31 || v == 0x32 || v == 0x33 || v == 0x70)) {
 		return DeviceAndProperties{}, errors.New("unsupported humidifier setting")
 	}
 	return d.syncPower(h.ctx, dev, &p)

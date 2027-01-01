@@ -97,13 +97,13 @@ describe('DashboardCard', () => {
     renderWithTooltip(<DashboardCard device={humidifier} devices={devices} aliases={{}}
       onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
     expect(screen.queryByText('42%') !== null).toBe(scenario === 'same' || scenario === 'extraOffline');
-    expect(screen.getByText('指定')).toBeInTheDocument();
+    expect(screen.getByText('おまかせ')).toBeInTheDocument();
     expect(screen.getByRole('switch')).toBeInTheDocument();
   });
 
-  it('prefers the reported strength when the humidifier is off', () => {
+  it('shows the reported strength on a conventional humidifier', () => {
     const device = createDevice({ cloudName: 'Mist', eoj: '0139:1',
-      properties: { '80': { string: 'off' }, C1: { string: 'high' }, F0: { string: 'sleep' } } });
+      properties: { '80': { string: 'off' }, C1: { string: 'high' } } });
     renderWithTooltip(<DashboardCard device={device} devices={{}} aliases={{}}
       onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
     expect(screen.getByText('high')).toBeInTheDocument();
