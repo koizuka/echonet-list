@@ -65,7 +65,7 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 			case now := <-timer.C:
 				expireMeters(data, last, now)
 				for n, t := range blinds {
-					if now.Sub(t) > meterTimeout {
+					if now.Sub(t) >= meterTimeout {
 						data.ExpireBlind(n)
 						delete(blinds, n)
 					}

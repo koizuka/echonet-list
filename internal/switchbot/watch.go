@@ -63,6 +63,8 @@ type BlindReading struct {
 	Moving, Calibrated       bool
 }
 
+// SwitchBotAPI-BLE devicetypes/blindtilt.md: manufacturer offset 8
+// (after the company ID) carries motion in bit 7 and tilt in bits 6..0.
 func blindReading(battery byte, m []byte) *BlindReading {
 	if len(m) < 10 || m[8]&127 > 100 || battery > 100 {
 		return nil
