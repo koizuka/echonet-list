@@ -85,3 +85,55 @@ func TestBlindControl(t *testing.T) {
 	require.Equal(t, 2, calls)
 	require.False(t, d.IsOffline(blindDevice(2)))
 }
+
+func TestBlindStopConfirmation(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	require.NoError(t, err)
+	defer h.Close()
+	d := h.data
+	dev := blindDevice(7)
+	var stop switchbot.BlindReading
+	var cancel context.CancelFunc
+	d.ConfigureBlind(7, func(_ context.Context, _ byte) error {
+		d.UpdateBlind(7, stop)
+		cancel() // End the wait immediately for rejected reports.
+		return nil
+	})
+	d.RegisterCatalog(nil, []byte{7})
+	for _, tc := range []struct {
+		name                  string
+		start, target, actual byte
+		moving, ok            bool
+	}{
+		{"down", 50, 18, 19, false, true},
+		{"up", 19, 76, 75, false, true},
+		{"overshoot", 19, 76, 77, false, true},
+		{"unchanged", 36, 35, 36, false, false},
+		{"too far", 50, 18, 20, false, false},
+		{"moving", 50, 18, 19, true, false},
+		{"horizontal", 36, 50, 49, false, false},
+		{"unexpected down closure", 2, 1, 0, false, false},
+		{"unexpected up closure", 98, 99, 100, false, false},
+		{"down closed", 36, 0, 1, false, false},
+		{"up closed", 75, 100, 99, false, false},
+		{"wrong orientation", 60, 49, 50, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, end := context.WithCancel(t.Context())
+			defer end()
+			cancel = end
+			c := &CommunicationHandler{dataAccessor: d, ctx: ctx}
+			d.UpdateBlind(7, switchbot.BlindReading{Position: tc.start, Calibrated: true})
+			stop = switchbot.BlindReading{Position: tc.actual, Calibrated: true, Moving: tc.moving}
+			request := Properties{{EPC: 0xf5, EDT: []byte{tc.target}}}
+			result, err := c.SetProperties(dev, request)
+			if !tc.ok {
+				require.ErrorIs(t, err, switchbot.ErrDifferentState)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []byte{tc.actual}, result.Properties[0].EDT)
+			require.Equal(t, []byte{tc.target}, request[0].EDT)
+		})
+	}
+}
