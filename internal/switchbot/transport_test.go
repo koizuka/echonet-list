@@ -76,20 +76,26 @@ func TestTargetHumidityWireFormat(t *testing.T) {
 		defer r.Body.Close()
 		b, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
-		require.JSONEq(t, `{"command":"setMode","commandType":"command","parameter":{"mode":6,"targetHumidify":55}}`, string(b))
+		if calls == 1 {
+			require.JSONEq(t, `{"command":"setMode","commandType":"command","parameter":{"mode":6,"targetHumidify":55}}`, string(b))
+		} else {
+			require.JSONEq(t, `{"command":"setMode","commandType":"command","parameter":{"mode":5,"targetHumidify":51}}`, string(b))
+		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"statusCode":100}`))}, nil
 	})
 	client := api.New("test", "test", api.WithHTTPClient(&http.Client{Transport: modeTransport{base: rt}}))
 	h := Humidifier{id: "a", client: client.Device()}
 	before := HumidifierState{Mode: 6, On: true, evaporative: true}
 	require.NoError(t, h.SetTarget(t.Context(), before, 55))
+	before.Mode = 5
+	require.NoError(t, h.SetTarget(t.Context(), before, 51))
 	for _, target := range []byte{0, 39, 71, 100, 0x70} {
 		require.Error(t, h.SetTarget(t.Context(), before, target))
 	}
 	for _, state := range []HumidifierState{{Mode: 6, On: true}, {Mode: 5, evaporative: true}, {Mode: 7, On: true, evaporative: true}} {
 		require.Error(t, h.SetTarget(t.Context(), state, 55))
 	}
-	require.Equal(t, 1, calls)
+	require.Equal(t, 2, calls)
 	for v := byte(40); v <= 70; v++ {
 		require.True(t, ValidTarget(v))
 	}

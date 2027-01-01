@@ -239,6 +239,9 @@ func (d *DataManagementHandler) setHumidifierTarget(parent context.Context, dev 
 	}
 	before, err := m.Power.Read(ctx)
 	if err != nil {
+		if parent.Err() == nil {
+			d.SetOffline(dev, true)
+		}
 		return DeviceAndProperties{}, err
 	}
 	mode, old, _ := m.targetSnapshot()

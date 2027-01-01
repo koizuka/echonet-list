@@ -222,6 +222,19 @@ func TestTargetRequiresBLEConfirmation(t *testing.T) {
 	d.UpdateHumidifierBLE(1, &ble)
 	require.Error(t, set(0x70))
 	require.NoError(t, set(50))
+	fake.err = errors.New("status unavailable")
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = d.setHumidifierTarget(cancelled, dev, 55)
+	require.Error(t, err)
+	require.False(t, d.IsOffline(dev))
+	require.Error(t, set(55))
+	require.True(t, d.IsOffline(dev))
+	fake.err = nil
+	require.Error(t, set(55))
+	_, err = d.syncPower(t.Context(), dev, nil)
+	require.NoError(t, err)
+	require.False(t, d.IsOffline(dev))
 	fake.state.Mode = 5
 	require.Error(t, set(55))
 	fake.state.Mode = 6

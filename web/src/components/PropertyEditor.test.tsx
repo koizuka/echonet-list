@@ -86,6 +86,24 @@ describe('PropertyEditor', () => {
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
   });
 
+  it.each(['level2', 'off', 'offline', 'read-only'])('blocks humidity changes when %s', reason => {
+    const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', isOffline: reason === 'offline', properties: {
+      '80': { string: reason === 'off' ? 'off' : 'on' }, F0: { string: reason === 'level2' ? 'level2' : 'sleep' },
+      '9E': { EDT: btoa(String.fromCharCode(1, reason === 'read-only' ? 0xf0 : 0xc0)) },
+    } };
+    render(<PropertyEditor device={device} epc="C0" isConnected onPropertyChange={mockOnPropertyChange}
+      currentValue={{ number: 50, string: '50%' }}
+      descriptor={{ description: 'Target', numberDesc: { min: 0, max: 100, offset: 0, unit: '%', edtLen: 1 } }} />);
+    const trigger = screen.queryByRole('combobox');
+    if (reason === 'read-only') expect(trigger).toBeNull();
+    else {
+      expect(trigger).toBeDisabled();
+      if (trigger) fireEvent.click(trigger);
+    }
+    expect(screen.queryByRole('option')).toBeNull();
+    expect(mockOnPropertyChange).not.toHaveBeenCalled();
+  });
+
   it.each(['sleep', 'humidity'])('sends a numeric C0 only for writable SwitchBot targets in %s', async mode => {
     const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
       '80': { string: 'on' }, F0: { string: mode }, '9E': { EDT: btoa(String.fromCharCode(1, 0xc0)) },
