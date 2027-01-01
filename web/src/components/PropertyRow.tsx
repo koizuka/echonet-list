@@ -50,6 +50,11 @@ export function PropertyRow({
   const SensorIconComponent = SENSOR_PROPERTY_ICONS[sensorKey];
   const sensorIconColor = getSensorIconColor(classCode, epc, value);
 
+  if (device.blindName && classCode === '0260' && epc === 'F5' && isSettable) {
+    return <PropertyEditor device={device} epc={epc} currentValue={value} descriptor={propertyDescriptor}
+      onPropertyChange={onPropertyChange} isConnected={isConnected} isCompact={isCompact} />;
+  }
+
   if (isCompact && isSensor && SensorIconComponent) {
     // Sensor properties in compact mode: icon + value only
     return (

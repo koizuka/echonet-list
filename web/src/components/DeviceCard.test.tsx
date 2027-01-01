@@ -71,7 +71,7 @@ describe('DeviceCard', () => {
     vi.mocked(deviceIdHelper.getDeviceAliases).mockReturnValue({ aliases: [], deviceIdentifier: '192.168.1.100 0291:1' });
   });
 
-  it('sends one explicit blind adjustment only after Apply', async () => {
+  it('shows an inline blind slider and confirms keyboard and preset changes with Apply', async () => {
     const user = userEvent.setup();
     const device = { ...mockDevice, eoj: '0260:7', blindName: 'Window', properties: {
       '9E': { EDT: btoa(String.fromCharCode(2, 0x81, 0xf5)) },
@@ -82,17 +82,20 @@ describe('DeviceCard', () => {
         F5: { description: 'Tilt control', numberDesc: { min: 0, max: 100, offset: 0, unit: '', edtLen: 1 } },
       } } }} getDeviceClassCode={d => d.eoj.slice(0, 4)}
       onPropertyChange={mockOnPropertyChange} />);
-    await user.click(screen.getByText('Adjust tilt'));
-    expect(screen.getByText('Apply')).toBeDisabled();
+    expect(screen.getByRole('slider')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Up closed' }));
     await user.click(screen.getByText('Cancel'));
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
-    await user.click(screen.getByText('Adjust tilt'));
     fireEvent.change(screen.getByRole('slider'), { target: { value: '35' } });
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Enter' });
     expect(screen.getByText('Down 70%')).toBeInTheDocument();
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
     await user.click(screen.getByText('Apply'));
     expect(mockOnPropertyChange).toHaveBeenCalledExactlyOnceWith(device.ip + ' 0260:7', 'F5', { number: 35 });
+    await user.click(screen.getByRole('button', { name: 'Up closed' }));
+    expect(mockOnPropertyChange).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByText('Apply'));
+    expect(mockOnPropertyChange).toHaveBeenNthCalledWith(2, device.ip + ' 0260:7', 'F5', { number: 100 });
   });
 
   it.each([[0, 15], [100, 0]])('shows blind tilt, %i%% battery and light level %i on a collapsed card', (battery, light) => {
