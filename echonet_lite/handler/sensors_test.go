@@ -141,6 +141,15 @@ func TestMeterProperties(t *testing.T) {
 	check(node, map[EPCType]int{0x80: 1, 0x82: 4, 0x83: 17, 0x8a: 3, 0xd3: 3, 0xd4: 2, 0xd6: 13, 0xd7: 5})
 }
 
+type instanceTracker struct {
+	DataAccessor
+	removed, registered int
+}
+
+func (m *instanceTracker) SaveDeviceInfo()             {}
+func (m *instanceTracker) RemoveDevice(IPAndEOJ) error { m.removed++; return nil }
+func (m *instanceTracker) RegisterDevice(dev IPAndEOJ) { m.registered++ }
+
 func TestMeterSnapshot(t *testing.T) {
 	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
 	if err != nil {
@@ -163,6 +172,11 @@ func TestMeterSnapshot(t *testing.T) {
 	list := echonet_lite.DecodeSelfNodeInstanceListS(p.EDT)
 	if list == nil || len(*list) != 84 || p.EDT[0] != 86 {
 		t.Fatal("invalid short list")
+	}
+	tracker := &instanceTracker{DataAccessor: d}
+	c := &CommunicationHandler{dataAccessor: tracker}
+	if err := c.onSelfNodeInstanceListS(node, true, *p); err != nil || tracker.removed != 0 || tracker.registered != 85 {
+		t.Fatalf("partial update: %v removed=%d registered=%d", err, tracker.removed, tracker.registered)
 	}
 	d.UpdateSensors(1, 210, 40)
 	frozen := d.devices.Filter(FilterCriteria{})
