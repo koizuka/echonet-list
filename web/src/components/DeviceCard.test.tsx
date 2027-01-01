@@ -88,6 +88,8 @@ describe('DeviceCard', () => {
     for (const text of ['ブラインドポール', '下向き', '72%', battery + '%', /明るさレベル/, String(light)]) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
+    const batteryValue = screen.getByText(battery + '%');
+    expect(batteryValue.compareDocumentPosition(screen.getByText(String(light))) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
