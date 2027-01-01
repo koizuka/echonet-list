@@ -51,6 +51,17 @@ func TestHumidifierGateway(t *testing.T) {
 		_, err = d.syncPower(t.Context(), dev, nil)
 		require.NoError(t, err)
 		require.False(t, d.IsOffline(dev))
+		expected := []map[EPCType][]byte{
+			{0xb4: {42}, 0xc1: nil, 0xf0: {5}},
+			{0xb4: nil, 0xc1: {0x70}, 0xf0: nil},
+		}
+		for epc, want := range expected[i] {
+			prop, found := d.GetProperty(dev, epc)
+			require.True(t, found)
+			require.Equal(t, want, prop.EDT)
+			require.True(t, d.HasEPCInPropertyMap(dev, GetPropertyMap, epc))
+			require.Equal(t, epc == 0xc1, d.HasEPCInPropertyMap(dev, SetPropertyMap, epc))
+		}
 		require.Zero(t, m.writes)
 		require.True(t, d.HasEPCInPropertyMap(dev, SetPropertyMap, 0x80))
 		require.True(t, d.HasEPCInPropertyMap(dev, SetPropertyMap, 0xc1))
