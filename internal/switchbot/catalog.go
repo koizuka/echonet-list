@@ -18,6 +18,7 @@ import (
 )
 
 type Meter struct {
+	Blind    bool   `json:"blind,omitempty"`
 	Hub2     bool   `json:"hub2,omitempty"`
 	Instance int    `json:"instance"`
 	Name     string `json:"name"`
@@ -59,7 +60,7 @@ func LoadCatalog(path string, fixed map[string]int) (Catalog, error) {
 	for id, n := range fixed {
 		key := address(id)
 		m, ok := c[key]
-		if ok && m.Instance != n {
+		if ok && (m.Instance != n || m.Blind) {
 			return nil, fmt.Errorf("SwitchBot catalog conflicts with configured instance %d", n)
 		}
 		m.Instance = n
@@ -91,10 +92,11 @@ func (c Catalog) Merge(devices []api.Device) (Catalog, error) {
 		taken[m.Instance] = true
 	}
 	names := map[string]string{}
+	blinds := map[string]bool{}
 	hubs := map[string]bool{}
 	for _, d := range devices {
 		switch d.Type {
-		case api.Hub2, api.Meter, api.MeterPlus, api.MeterPlusJP, api.MeterPlusUS, api.WoIOSensor, api.MeterPro, api.MeterProCO2, "Outdoor Meter", "Meter Pro", "Meter Pro CO2":
+		case api.BlindTilt, api.Hub2, api.Meter, api.MeterPlus, api.MeterPlusJP, api.MeterPlusUS, api.WoIOSensor, api.MeterPro, api.MeterProCO2, "Outdoor Meter", "Meter Pro", "Meter Pro CO2":
 		default:
 			continue
 		}
@@ -102,11 +104,16 @@ func (c Catalog) Merge(devices []api.Device) (Catalog, error) {
 		if _, err := NewMeters(map[string]int{id: 1}); err != nil {
 			continue
 		}
+		blinds[id] = d.Type == api.BlindTilt
 		hubs[id] = d.Type == api.Hub2
 		names[id] = strings.TrimSpace(d.Name)
 	}
 	for _, id := range slices.Sorted(maps.Keys(names)) {
 		m, ok := next[id]
+		if ok && m.Blind != blinds[id] {
+			return nil, errors.New("SwitchBot catalog device type conflict")
+		}
+		m.Blind = blinds[id]
 		if !ok {
 			n := 1
 			for taken[n] {

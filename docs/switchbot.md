@@ -97,3 +97,11 @@ location = "living2"
 - 気化式の目標湿度（C0）とタンク水量（C5）は、設定した加湿器の ID と [機種](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE) が一致した BLE 広告から読み取る。目標はおまかせ・おやすみのときのみ表示。タンク水量は [広告の4段階](https://github.com/sblibs/pySwitchbot/blob/main/switchbot/adv_parsers/humidifier.py) を空・少・中・多（40・41・43・45、16進）に対応させ、タンク取り外し時は非表示。タンク水量は読み取り専用。最後の受信から約2分で両方の表示を消す。BLE の受信有無はクラウドのオンライン判定に影響しない。
 - 目標湿度は40～70%の範囲で1%刻み。運転中で BLE とクラウドのモードがおまかせまたはおやすみで一致する場合に限り、C0 を設定できる。送信前にモードを再確認して setMode に現在の mode と targetHumidify を指定する。変更結果は BLE の目標値で確認し、送信は自動で繰り返さない。
 - モードのみの変更時は setMode に mode だけを指定し、目標湿度は送らない。気化式の parameter は JSON オブジェクトとして送る。JSON 文字列では成功コードが返っても反映されない。おまかせからおやすみへの切り替えはオブジェクト形式で約4秒後に確認できた。モード変更で湿度指定を離れた場合、元の目標湿度への復帰には SwitchBot アプリを使う。
+
+### ブラインドポール（Blind Tilt）
+
+名前同期を有効にすると、登録されたブラインドポールをローカルの電動ブラインド・日よけクラス（0260）に追加します。温湿度計と共通の台帳で番号を保持します。設置場所（81）だけが編集可能です。電源操作がないためダッシュボードには表示しません。
+
+[BLE広告](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/blindtilt.md)の位置 p は下向き全閉が0、水平が50、上向き全閉が100です。カードは独自プロパティで向き（F0）、開き具合（F1、2 × min(p, 100 − p) %）、電池残量（F2）を表示します。未校正時は開き具合を表示しません。詳細には明るさレベル（F3、0〜15）と動作状態（F4）も表示します。位置の受信が2分途絶えるとオフラインになります。
+
+これは読み取り専用のローカル表現で、[電動ブラインドの標準操作](https://echonet.jp/wp/wp-content/uploads/pdf/General/Standard/Release/Release_P/Appendix_Release_P.pdf#page=184)（E0）や[クラウドの開閉コマンド](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/curtains-blinds/blind-tilt.md)には対応していません。

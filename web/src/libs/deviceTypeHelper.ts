@@ -29,6 +29,7 @@ export const ESSENTIAL_PROPERTIES = ['80'] as const; // Operation Status
 export const DEVICE_PRIMARY_PROPERTIES: Record<string, string[]> = {
   '0011': ['E0'], // Measured temperature
   '0012': ['E0'], // Measured relative humidity
+  '0260': ['F0', 'F1', 'F2'],
   '0139': ['C1', 'C0', 'C5', 'B4'], // Level, target humidity, water level, measured humidity
   // Node Profile (0EF0)
   '0EF0': [

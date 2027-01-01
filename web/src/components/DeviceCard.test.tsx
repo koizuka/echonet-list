@@ -71,6 +71,25 @@ describe('DeviceCard', () => {
     vi.mocked(deviceIdHelper.getDeviceAliases).mockReturnValue({ aliases: [], deviceIdentifier: '192.168.1.100 0291:1' });
   });
 
+  it.each([0, 100])('shows blind tilt and %i%% battery on a collapsed card', battery => {
+    vi.mocked(getCurrentLocale).mockReturnValue('ja');
+    const device = { ...mockDevice, eoj: '0260:7', blindName: 'ブラインドポール', properties: {
+      '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(1, 0x81)) },
+      F0: { string: 'down' }, F1: { number: 72, string: '72%' }, F2: { number: battery, string: battery + '%' },
+    } };
+    const descriptions = { '0260': { classCode: '0260', properties: {
+      F0: { description: '羽根の向き', aliasTranslations: { down: '下向き' } },
+      F1: { description: '開き具合' }, F2: { description: '電池残量' },
+    } } };
+    render(<DeviceCard device={device} devices={{}} isExpanded={false} aliases={{}}
+      onToggleExpansion={vi.fn()} propertyDescriptions={descriptions} getDeviceClassCode={d => d.eoj.slice(0, 4)}
+      onPropertyChange={mockOnPropertyChange} />);
+    for (const text of ['ブラインドポール', '下向き', '72%', battery + '%']) {
+      expect(screen.getByText(text)).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
   it.each([true, false])('shows one native mode selector instead of C1 (expanded: %s)', expanded => {
     const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
       '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(2, 0xc1, 0xf0)) },

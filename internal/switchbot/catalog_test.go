@@ -67,3 +67,28 @@ func TestHub2Catalog(t *testing.T) {
 		t.Fatalf("%+v %v", renamed, err)
 	}
 }
+
+func TestBlindCatalog(t *testing.T) {
+	c := Catalog{"AABBCCDDEE01": {Instance: 1}}
+	next, err := c.Merge([]api.Device{{ID: "aabbccddee02", Type: api.BlindTilt, Name: "Slats"}})
+	if err != nil || next["AABBCCDDEE02"] != (Meter{Instance: 2, Blind: true, Name: "Slats"}) {
+		t.Fatal(next, err)
+	}
+	if _, err := next.Merge([]api.Device{{ID: "aabbccddee02", Type: api.Meter}}); err == nil {
+		t.Fatal("retyped blind")
+	}
+}
+
+func TestBlindReading(t *testing.T) {
+	m := []byte{0, 0, 0, 0, 0, 0, 0, 1, 128 + 36, 0x1f}
+	if v := blindReading(100, m); v == nil || *v != (BlindReading{Position: 36, Battery: 100, Light: 1, Calibrated: true, Moving: true}) {
+		t.Fatal(v)
+	}
+	if blindReading(101, m) != nil || blindReading(1, m[:9]) != nil {
+		t.Fatal("invalid packet")
+	}
+	m[8] = 101
+	if blindReading(1, m) != nil {
+		t.Fatal("invalid position")
+	}
+}

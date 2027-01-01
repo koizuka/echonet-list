@@ -20,15 +20,14 @@ import (
 const meterTimeout = 2 * time.Minute
 
 func startMeters(parent context.Context, meters switchbot.Meters, data *handler.DataManagementHandler) func() {
+	data.RegisterSensors(slices.Collect(maps.Values(meters)))
 	return runMeters(parent, meters, data, &switchbot.Receiver{})
 }
 
 func runMeters(parent context.Context, meters switchbot.Meters, data *handler.DataManagementHandler, r *switchbot.Receiver) func() {
 	r.Configure(meters)
 	ctx, cancel := context.WithCancel(parent)
-	if len(meters) > 0 {
-		data.RegisterSensors(slices.Collect(maps.Values(meters)))
-	}
+
 	samples := make(chan switchbot.Sample)
 	var wg sync.WaitGroup
 	wg.Go(func() { r.Watch(ctx, samples) })
@@ -36,6 +35,7 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 		timer := time.NewTicker(5 * time.Second)
 		defer timer.Stop()
 		last := map[byte]time.Time{}
+		blinds := map[byte]time.Time{}
 		humidifiers := make(humidifierSamples)
 		heartbeat := os.Getenv("SWITCHBOT_HEARTBEAT")
 		var nextHeartbeat time.Time
@@ -44,6 +44,11 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 			case <-ctx.Done():
 				return
 			case s := <-samples:
+				if v := s.Blind; v != nil {
+					blinds[s.Instance] = time.Now()
+					data.UpdateBlind(s.Instance, *v)
+					continue
+				}
 				if s.Humidifier != nil {
 					humidifiers.update(data, s.Instance, *s.Humidifier, time.Now())
 					continue
@@ -59,6 +64,12 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 				}
 			case now := <-timer.C:
 				expireMeters(data, last, now)
+				for n, t := range blinds {
+					if now.Sub(t) > meterTimeout {
+						data.ExpireBlind(n)
+						delete(blinds, n)
+					}
+				}
 				humidifiers.expire(data, now)
 			}
 		}
@@ -95,18 +106,30 @@ func startCatalog(parent context.Context, catalog switchbot.Catalog, syncNames b
 	ctx, cancel := context.WithCancel(parent)
 	meters, _ := catalog.Meters()
 	r := &switchbot.Receiver{Humidifiers: humidifierBLE}
+	configure := func(c switchbot.Catalog) {
+		names := map[byte]handler.MeterInfo{}
+		blinds := map[byte]bool{}
+		var sensors []byte
+		for _, m := range c {
+			n := byte(m.Instance)
+			names[n] = handler.MeterInfo{Name: m.Name, Hub2: m.Hub2}
+			if m.Blind {
+				blinds[n] = true
+			} else {
+				sensors = append(sensors, n)
+			}
+		}
+		if len(c) > 0 {
+			data.RegisterCatalog(sensors, slices.Collect(maps.Keys(blinds)))
+		}
+		data.SetMeterInfo(names)
+		r.ConfigureBlinds(blinds)
+	}
+	configure(catalog)
 	stop := runMeters(ctx, meters, data, r)
 	if !syncNames {
 		return func() { cancel(); stop() }
 	}
-	applyNames := func(c switchbot.Catalog) {
-		names := make(map[byte]handler.MeterInfo, len(c))
-		for _, m := range c {
-			names[byte(m.Instance)] = handler.MeterInfo{Name: m.Name, Hub2: m.Hub2}
-		}
-		data.SetMeterInfo(names)
-	}
-	applyNames(catalog)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -128,12 +151,9 @@ func startCatalog(parent context.Context, catalog switchbot.Catalog, syncNames b
 					err = next.Save(catalogFile)
 				}
 				if err == nil {
-					if len(next) != len(catalog) {
-						meters, _ := next.Meters()
-						data.RegisterSensors(slices.Collect(maps.Values(meters)))
-						r.Configure(meters)
-					}
-					applyNames(next)
+					configure(next)
+					meters, _ := next.Meters()
+					r.Configure(meters)
 					catalog = next
 					slog.Info("SwitchBot catalog updated", "meters", len(catalog))
 				}
