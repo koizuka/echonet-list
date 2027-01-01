@@ -59,10 +59,10 @@ export function BlindControl({ position, disabled, name, apply }: Props) {
 
   return <div className="w-full">
     <div className="flex items-center justify-between gap-1 text-xs">
-      <span className="text-muted-foreground">{ja ? '開閉操作' : 'Tilt control'}</span>
+      <span aria-live="polite" className="text-muted-foreground">{pending != null ? (ja ? '確認中…' : 'Checking…') : (ja ? '開閉操作' : 'Tilt control')}</span>
       <output className="font-medium tabular-nums">
-        {pending != null ? (ja ? '確認中…' : 'Checking…') : preview == null ? '—' : label(preview)}
-        {pending == null && (preview === 50 ? ' 100%' : preview === 0 || preview === 100 ? ' 0%' : '')}
+        {preview == null ? '—' : label(preview)}
+        {preview === 50 ? ' 100%' : preview === 0 || preview === 100 ? ' 0%' : ''}
       </output>
     </div>
     <div className="relative flex h-11 touch-pan-y items-center rounded-md px-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring cursor-pointer has-[:disabled]:cursor-default"

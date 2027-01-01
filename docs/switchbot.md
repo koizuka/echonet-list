@@ -108,6 +108,6 @@ location = "living2"
 
 初回は `sync = true` で名前同期を行います。操作を有効にすると `sync = false` でも保存済み台帳を読み込みます。台帳に登録済みの機器の物理IDだけを config.toml の `[switchbot]` 内に `blind_controls = ["AABBCCDDEEFF"]` の形式で指定し、サービスを再起動します。名前同期と同じ systemd credential が必要です。未登録や重複の指定は起動時にエラーになります。操作権限を持つクライアントから実機を動かせるので、アクセスできる利用者を確認してください。
 
-カード上の「開閉操作」で下向き全閉・全開・上向き全閉、またはスライダーで2%刻みの開き具合を選びます。マウスではホバーで向きと開き具合を確認し、スライダーをクリックするとすぐに送信します。タッチでは指を置いている間にプレビューし、離した位置で送信します。キーボード、全開・全閉ボタンは「適用」で送信します。[標準操作 E0](https://echonet.jp/wp/wp-content/uploads/pdf/General/Standard/Release/Release_P/Appendix_Release_P.pdf#page=184)では全閉の向きを区別できないため、独自の F5 に BLE と同じ位置 p を指定します。[クラウドの setPosition](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/curtains-blinds/blind-tilt.md) には向きと開き具合をまとめて送ります。
+折り畳みカードでは向きと開き具合をスライダーにまとめ、その下に明るさレベル、電池残量の順に表示します。明るさは数値と15段階の目盛りで示し、電池残量は20%以下で強調します。カード上の「開閉操作」で下向き全閉・全開・上向き全閉、またはスライダーで2%刻みの開き具合を選びます。マウスではホバーで向きと開き具合を確認し、スライダーをクリックするとすぐに送信します。タッチでは指を置いている間にプレビューし、離した位置で送信します。キーボード、全開・全閉ボタンは「適用」で送信します。[標準操作 E0](https://echonet.jp/wp/wp-content/uploads/pdf/General/Standard/Release/Release_P/Appendix_Release_P.pdf#page=184)では全閉の向きを区別できないため、独自の F5 に BLE と同じ位置 p を指定します。[クラウドの setPosition](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/curtains-blinds/blind-tilt.md) には向きと開き具合をまとめて送ります。
 
 直近15秒以内に校正済み・停止中の広告を受信した場合だけ操作できます。BLE で停止を確認するまで最大25秒待ちます。全開・全閉は指定位置との一致が必要です。途中の角度は、指定方向へ動いて同じ向きに停止した場合に限り、開き具合の差を1目盛り（2ポイント）まで許容します。画面には実測値を表示します。タイムアウト後も動作する可能性があるため自動再送せず、再操作の前に実機の状態を確認してください。
