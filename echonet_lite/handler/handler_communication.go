@@ -341,7 +341,8 @@ func (h *CommunicationHandler) onInfMessage(ip net.IP, msg *echonet_lite.ECHONET
 					slog.Warn("InstanceListNotificationのデコードに失敗", "EDT", p.EDT)
 					return nil // 処理は継続
 				}
-				return h.onInstanceList(ip, echonet_lite.InstanceList(*iln))
+				// D5 counts only this notification, which can be one of several chunks.
+				return h.onInstanceList(ip, echonet_lite.InstanceList(*iln), false)
 			default:
 				slog.Info("未処理のEPC", "EPC", p.EPC)
 			}
@@ -402,14 +403,12 @@ func (h *CommunicationHandler) onSelfNodeInstanceListS(device IPAndEOJ, success 
 	if il == nil {
 		return fmt.Errorf("SelfNodeInstanceListSのデコードに失敗しました: %X", p.EDT)
 	}
-	return h.onInstanceList(device.IP, echonet_lite.InstanceList(*il))
+	// D6 can omit EOJs beyond the first 84. Absence then says nothing about removal.
+	complete := int(p.EDT[0]) == len(*il)
+	return h.onInstanceList(device.IP, echonet_lite.InstanceList(*il), complete)
 }
 
-// onInstanceList は、インスタンスリストを受信したときのコールバック
-func (h *CommunicationHandler) onInstanceList(ip net.IP, il echonet_lite.InstanceList) error {
-	// NodeProfileObjectも追加して取得する
-	il = append(il, echonet_lite.NodeProfileObject)
-
+func (h *CommunicationHandler) removeMissingInstances(ip net.IP, il echonet_lite.InstanceList) {
 	// 1. そのIPアドレスの既存デバイスを取得
 	criteria := FilterCriteria{
 		Device: DeviceSpecifier{IP: &ip},
@@ -440,6 +439,17 @@ func (h *CommunicationHandler) onInstanceList(ip net.IP, il echonet_lite.Instanc
 		} else {
 			slog.Info("デバイスを削除", "device", device)
 		}
+	}
+
+}
+
+// onInstanceList は、インスタンスリストを受信したときのコールバック
+func (h *CommunicationHandler) onInstanceList(ip net.IP, il echonet_lite.InstanceList, complete bool) error {
+	// NodeProfileObjectも追加して取得する
+	il = append(il, echonet_lite.NodeProfileObject)
+
+	if complete {
+		h.removeMissingInstances(ip, il)
 	}
 
 	// 5. デバイスの登録（新規・既存両方）
@@ -664,7 +674,7 @@ func (h *CommunicationHandler) GetProperties(device IPAndEOJ, EPCs []EPCType, sk
 // SetProperties は、ユーザーの操作でプロパティ値を設定する
 func (h *CommunicationHandler) SetProperties(device IPAndEOJ, properties Properties) (DeviceAndProperties, error) {
 	if isSensorNode(h.dataAccessor, device.IP) {
-		return DeviceAndProperties{}, fmt.Errorf("local sensors are read-only")
+		return h.setSensorLocation(device, properties)
 	}
 	if _, ok := properties.FindEPC(echonet_lite.EPCInstallationLocation); ok && h.deviceLocations != nil {
 		defer h.deviceLocations.lockDevice(device)()
@@ -1195,6 +1205,9 @@ func (h *CommunicationHandler) sendAnnouncementForChangedProperties(eoj EOJ, pro
 
 // ProcessPropertyUpdateHooks は、プロパティ更新後の追加処理を実行する
 func (h *CommunicationHandler) ProcessPropertyUpdateHooks(device IPAndEOJ, properties Properties) error {
+	if isSensorNode(h.dataAccessor, device.IP) {
+		return nil
+	}
 	if device.EOJ == echonet_lite.NodeProfileObject {
 		for _, prop := range properties {
 			switch prop.EPC {

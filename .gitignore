@@ -78,3 +78,6 @@ web/*~
 
 # Claude Code
 .claude/settings.local.json
+
+# Private SwitchBot catalog
+switchbot-meters.json

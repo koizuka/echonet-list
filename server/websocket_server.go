@@ -946,13 +946,19 @@ func (ws *WebSocketServer) toProtocolDevice(device echonet_lite.IPAndEOJ, proper
 	if ws.handler != nil {
 		isOffline = ws.handler.IsOffline(device)
 	}
-	return protocol.DeviceToProtocol(
+	result := protocol.DeviceToProtocol(
 		device,
 		ws.getIDString(device),
 		properties,
 		ws.handler.GetLastUpdateTime(device),
 		isOffline,
 	)
+	if ws.handler != nil {
+		if data := ws.handler.GetDataManagementHandler(); data != nil {
+			result.MeterName = data.MeterName(device)
+		}
+	}
+	return result
 }
 
 // generateAndSendInitialState generates and sends the initial state data
@@ -1255,8 +1261,25 @@ func (ws *WebSocketServer) broadcastMessageToClients(msgType protocol.MessageTyp
 
 // listenForNotifications listens for notifications from the ECHONET Lite handler
 func (ws *WebSocketServer) listenForNotifications() {
+	var updates <-chan struct{}
+	if ws.handler != nil {
+		if data := ws.handler.GetDataManagementHandler(); data != nil {
+			updates = data.SensorUpdates()
+		}
+	}
 	for {
 		select {
+		case <-updates:
+			data := ws.handler.GetDataManagementHandler()
+			meters := []protocol.Device{}
+			for _, entry := range data.ListDevices(handler.FilterCriteria{}) {
+				if data.MeterName(entry.Device) != "" {
+					meters = append(meters, ws.toProtocolDevice(entry.Device, entry.Properties))
+				}
+			}
+			if err := ws.broadcastMessageToClients(protocol.MessageTypeMetersUpdated, meters); err != nil && !isClientDisconnectedError(err) {
+				slog.Warn("Failed to broadcast meter catalog", "err", err)
+			}
 		case <-ws.ctx.Done():
 			slog.Debug("Notification listener stopped")
 			return
@@ -1281,6 +1304,11 @@ func (ws *WebSocketServer) listenForNotifications() {
 					false, // Device is online when added
 				)
 
+				if data := ws.handler.GetDataManagementHandler(); data != nil && data.MeterName(device) != "" {
+					for _, entry := range data.ListDevices(handler.FilterCriteria{Device: handler.DeviceSpecifierFromIPAndEOJ(device)}) {
+						protoDevice = ws.toProtocolDevice(device, entry.Properties)
+					}
+				}
 				payload := protocol.DeviceAddedPayload{
 					Device: protoDevice,
 				}

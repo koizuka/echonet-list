@@ -68,6 +68,7 @@ type MessageType string
 const (
 	// Server -> Client message types
 	MessageTypeInitialState        MessageType = "initial_state"
+	MessageTypeMetersUpdated       MessageType = "meters_updated"
 	MessageTypeDeviceAdded         MessageType = "device_added"
 	MessageTypeAliasChanged        MessageType = "alias_changed"
 	MessageTypeGroupChanged        MessageType = "group_changed"
@@ -148,6 +149,7 @@ type Message struct {
 
 // Device represents an ECHONET Lite device
 type Device struct {
+	MeterName  string                  `json:"meterName,omitempty"`
 	IP         string                  `json:"ip"`
 	EOJ        string                  `json:"eoj"`
 	Name       string                  `json:"name"`

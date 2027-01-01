@@ -51,7 +51,7 @@ function echonetReducer(state: ECHONETState, action: ECHONETAction): ECHONETStat
           ...state.devices,
           [deviceKey]: {
             ...action.payload.device,
-            isOffline: false, // Clear offline flag when device is added/comes back online
+            isOffline: action.payload.device.isOffline ?? false,
           },
         },
       };
@@ -297,6 +297,9 @@ export function useECHONET(
         });
         break;
 
+      case 'meters_updated':
+        for (const device of message.payload) dispatch({ type: 'ADD_DEVICE', payload: { device } });
+        break;
       case 'device_added': {
         const addedDevice = message.payload.device;
         

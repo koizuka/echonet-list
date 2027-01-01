@@ -5,6 +5,8 @@ import { PropertyRow } from '@/components/PropertyRow';
 import { AliasEditor } from '@/components/AliasEditor';
 import { DeviceDeleteConfirmDialog } from '@/components/DeviceDeleteConfirmDialog';
 import { DeviceHistoryDialog } from '@/components/DeviceHistoryDialog';
+import { meterReadings } from '@/libs/meter';
+import { MeterSummary } from './MeterSummary';
 import { DeviceIcon } from '@/components/DeviceIcon';
 import { useState } from 'react';
 import { isPropertyPrimary, getSortedPrimaryProperties, shouldShowPropertyInCompactMode } from '@/libs/deviceTypeHelper';
@@ -51,6 +53,7 @@ interface DeviceCardProps {
   onPropertyChange: (target: string, epc: string, value: PropertyValue) => Promise<void>;
   onUpdateProperties?: (target: string) => Promise<void>;
   isUpdating?: boolean;
+  updatingDevices?: ReadonlySet<string>;
   propertyDescriptions: Record<string, PropertyDescriptionData>;
   getDeviceClassCode: (device: Device) => string;
   devices: Record<string, Device>;
@@ -66,12 +69,13 @@ interface DeviceCardProps {
 }
 
 export function DeviceCard({
-  device,
+  device: primary,
   isExpanded,
   onToggleExpansion,
   onPropertyChange,
   onUpdateProperties,
-  isUpdating = false,
+  isUpdating: updatingPrimary = false,
+  updatingDevices,
   propertyDescriptions,
   getDeviceClassCode,
   devices,
@@ -85,6 +89,10 @@ export function DeviceCard({
   connection,
   serverStartupTime,
 }: DeviceCardProps) {
+  const [selected, setSelected] = useState(primary.eoj);
+  const readings = primary.meterName ? meterReadings(primary, devices) : [];
+  const device = (isExpanded && readings.find(r => r.sensor?.eoj === selected)?.sensor) || primary;
+  const isUpdating = updatingDevices?.has(`${device.ip} ${device.eoj}`) ?? updatingPrimary;
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isHistoryDialogOpen, setIsHistoryDialogOpen] = useState(false);
   const aliasInfo = deviceHasAlias(device, devices, aliases);
@@ -138,7 +146,7 @@ export function DeviceCard({
             <div className="flex items-center gap-2">
               <DeviceIcon device={device} classCode={classCode} />
               <CardTitle className="text-sm font-semibold truncate" data-testid="device-title">
-                {aliasInfo.aliasName || device.name}
+                {aliasInfo.aliasName || device.meterName || device.name}
               </CardTitle>
               {/* Multiple alias indicator in compact mode */}
               {!isExpanded && deviceAliasesInfo.aliases.length > 1 && (
@@ -187,7 +195,7 @@ export function DeviceCard({
                 <RefreshCw className={`h-3 w-3 ${isUpdating ? 'animate-spin' : ''}`} />
               </Button>
             )}
-            {device.isOffline && onDeleteDevice && (
+            {device.isOffline && !device.meterName && onDeleteDevice && (
               <>
                 <Button
                   variant="ghost"
@@ -232,6 +240,16 @@ export function DeviceCard({
       </CardHeader>
       
       {/* Alias Editor - Full width below header */}
+      {isExpanded && readings.length > 0 && (
+        <div className="flex gap-1 px-3 pb-2">
+          {readings.map(({ sensor, label, value }) => sensor && (
+            <Button key={sensor.eoj} size="sm" variant={device.eoj === sensor.eoj ? 'secondary' : 'ghost'}
+              aria-pressed={device.eoj === sensor.eoj} onClick={() => setSelected(sensor.eoj)}>
+              {label} {value}
+            </Button>
+          ))}
+        </div>
+      )}
       {isExpanded && onAddAlias && onDeleteAlias && deviceIdentifier && (
         <div className="px-3 pb-2">
           <AliasEditor
@@ -311,7 +329,7 @@ export function DeviceCard({
                     onPropertyChange={onPropertyChange}
                     propertyDescriptions={propertyDescriptions}
                     classCode={classCode}
-                    isConnected={isConnected && !device.isOffline}
+                    isConnected={isConnected && (!device.isOffline || (!!device.meterName && epc === '81'))}
                     allDevices={devices}
                     aliases={aliases}
                     getDeviceClassCode={getDeviceClassCode}
@@ -324,7 +342,10 @@ export function DeviceCard({
         </div>
 
         {/* Sensor properties in compact mode - positioned at the bottom */}
-        {!isExpanded && primarySensorProps.length > 0 && (
+        {!isExpanded && device.meterName && (
+          <MeterSummary device={device} devices={devices} />
+        )}
+        {!isExpanded && !device.meterName && primarySensorProps.length > 0 && (
           <div className="border-t pt-2 mt-2">
             <div className="flex flex-wrap items-center">
               {primarySensorProps

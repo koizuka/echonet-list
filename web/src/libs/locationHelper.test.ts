@@ -361,6 +361,12 @@ describe('locationHelper', () => {
   });
 
   describe('isDashboardDevice', () => {
+    it('shows a paired meter once, including read-only and offline meters', () => {
+      const meter = { ...createDevice('127.0.0.110', '0011:3', 'on'), meterName: 'Room', properties: {}, isOffline: true };
+      expect(isDashboardDevice(meter)).toBe(true);
+      expect(isDashboardDevice({ ...meter, eoj: '0012:3' })).toBe(false);
+      expect(isDashboardDevice({ ...meter, meterName: undefined, eoj: '0012:3' })).toBe(true);
+    });
     it('should return true for devices with settable operation status', () => {
       const device = createDevice('192.168.1.1', '0130:1', 'on');
       expect(isDashboardDevice(device)).toBe(true);

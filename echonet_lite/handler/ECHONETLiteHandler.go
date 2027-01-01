@@ -321,6 +321,7 @@ func NewECHONETLiteHandler(ctx context.Context, options ECHONETLieHandlerOptions
 			slog.Warn("設置場所の記憶の読み込みに失敗（空の状態で開始します）", "file", DeviceLocationsFileName, "err", err)
 		}
 		comm.deviceLocations = deviceLocations
+		data.sensorLocations = deviceLocations
 
 		// プロパティ更新後のフック処理を設定
 		data.SetHookProcessor(comm)

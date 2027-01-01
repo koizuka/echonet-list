@@ -164,6 +164,11 @@ func (d SelfNodeInstanceListDesc) ToString(EDT []byte) (string, bool) {
 type SelfNodeInstanceListS InstanceList
 
 func DecodeSelfNodeInstanceListS(EDT []byte) *SelfNodeInstanceListS {
+	// Part 2 §6 (7): D6 starts with the total, even when only the first
+	// 84 complete EOJs fit. Keep strict decoding for other instance lists.
+	if len(EDT) == 253 && EDT[0] > 84 {
+		EDT = append([]byte{84}, EDT[1:]...)
+	}
 	l := DecodeInstanceList(EDT)
 	if l == nil {
 		return nil

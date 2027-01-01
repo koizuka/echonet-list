@@ -1,6 +1,7 @@
 // ECHONET WebSocket Protocol Types
 
 export type Device = {
+  meterName?: string;
   ip: string;
   eoj: string;
   name: string;
@@ -160,6 +161,7 @@ export type ServerHeartbeat = {
 
 export type ServerMessage =
   | InitialState
+  | { type: 'meters_updated'; payload: Device[] }
   | DeviceAdded
   | AliasChanged
   | PropertyChanged
