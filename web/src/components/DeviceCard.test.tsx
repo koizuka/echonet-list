@@ -87,10 +87,15 @@ describe('DeviceCard', () => {
     await user.click(screen.getByText('Cancel'));
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole('slider'), { target: { value: '35' } });
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Enter' });
     expect(screen.getByText('Down 70%')).toBeInTheDocument();
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
     await user.click(screen.getByText('Apply'));
     expect(mockOnPropertyChange).toHaveBeenCalledExactlyOnceWith(device.ip + ' 0260:7', 'F5', { number: 35 });
+    await user.click(screen.getByRole('button', { name: 'Up closed' }));
+    expect(mockOnPropertyChange).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByText('Apply'));
+    expect(mockOnPropertyChange).toHaveBeenNthCalledWith(2, device.ip + ' 0260:7', 'F5', { number: 100 });
   });
 
   it.each([[0, 15], [100, 0]])('shows blind tilt, %i%% battery and light level %i on a collapsed card', (battery, light) => {

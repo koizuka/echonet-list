@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { ERROR_DISPLAY_MS } from '@/hooks/usePendingPropertyChange';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { getCurrentLocale } from '@/libs/languageHelper';
 
@@ -22,6 +23,12 @@ export function BlindControl({ position, disabled, name, apply }: Props) {
   const [hover, setHover] = useState<number>();
   const [pending, setPending] = useState<number>();
   const [failed, setFailed] = useState<number>();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (failed == null) return;
+    const timer = setTimeout(() => setFailed(undefined), ERROR_DISPLAY_MS);
+    return () => clearTimeout(timer);
+  }, [failed]);
   const active = useRef<number | undefined>(undefined);
   const locked = disabled || position == null || pending != null;
   const preview = locked ? position : hover ?? draft ?? position;
@@ -61,6 +68,8 @@ export function BlindControl({ position, disabled, name, apply }: Props) {
     <div className="relative flex h-11 touch-pan-y items-center rounded-md px-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring cursor-pointer has-[:disabled]:cursor-default"
       onPointerDown={event => {
         if (locked || !event.isPrimary || event.button !== 0) return;
+        if (event.pointerType === 'mouse') event.preventDefault();
+        input.current?.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
         active.current = event.pointerId;
         setHover(positionAt(event.currentTarget, event.clientX, event.clientY));
@@ -84,14 +93,13 @@ export function BlindControl({ position, disabled, name, apply }: Props) {
         {preview != null && <div className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-teal-600 shadow"
           style={{ left: preview + '%' }} />}
       </div>
-      <input type="range" className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+      <input ref={input} type="range" className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
         aria-label={name + (ja ? ' 羽根の角度' : ' Slat tilt')}
         aria-valuetext={preview != null ? label(preview) : undefined}
         min={0} max={100} step={1} value={preview ?? 50} disabled={locked}
         onKeyDown={event => {
           cancelPointer();
           if (event.key === 'Escape') setDraft(undefined);
-          if (event.key === 'Enter') void submit(draft);
         }}
         onChange={event => setDraft(event.target.valueAsNumber)} />
     </div>

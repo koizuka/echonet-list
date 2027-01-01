@@ -23,6 +23,7 @@ it.each(['mouse', 'touch'])('previews %s positions and sends only the release po
     expect(screen.getByText('下向き 72%')).toBeInTheDocument();
   }
   fireEvent.pointerDown(slider, { ...pointer, clientX: 44 });
+  expect(screen.getByRole('slider')).toHaveFocus();
   expect(screen.getByText('下向き 36%')).toBeInTheDocument();
   fireEvent.pointerMove(slider, { ...pointer, clientX: 160 });
   expect(screen.getByText('上向き 48%')).toBeInTheDocument();
