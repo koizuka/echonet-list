@@ -5,6 +5,8 @@ import (
 	"net"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestLocalSensorIsolation(t *testing.T) {
@@ -143,12 +145,15 @@ func TestMeterProperties(t *testing.T) {
 
 type instanceTracker struct {
 	DataAccessor
-	removed, registered int
+	removed, registered []IPAndEOJ
 }
 
-func (m *instanceTracker) SaveDeviceInfo()             {}
-func (m *instanceTracker) RemoveDevice(IPAndEOJ) error { m.removed++; return nil }
-func (m *instanceTracker) RegisterDevice(dev IPAndEOJ) { m.registered++ }
+func (m *instanceTracker) SaveDeviceInfo() {}
+func (m *instanceTracker) RemoveDevice(dev IPAndEOJ) error {
+	m.removed = append(m.removed, dev)
+	return nil
+}
+func (m *instanceTracker) RegisterDevice(dev IPAndEOJ) { m.registered = append(m.registered, dev) }
 
 func TestMeterSnapshot(t *testing.T) {
 	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
@@ -175,16 +180,25 @@ func TestMeterSnapshot(t *testing.T) {
 	}
 	tracker := &instanceTracker{DataAccessor: d}
 	c := &CommunicationHandler{dataAccessor: tracker}
-	if err := c.onSelfNodeInstanceListS(node, true, *p); err != nil || tracker.removed != 0 || tracker.registered != 85 {
-		t.Fatalf("partial update: %v removed=%d registered=%d", err, tracker.removed, tracker.registered)
+	all := []IPAndEOJ{}
+	for _, n := range instances {
+		pair := sensorPair(n)
+		all = append(all, pair[:]...)
 	}
-	chunk := echonet_lite.InstanceList{sensorPair(1)[0].EOJ}
-	if err := c.onInstanceList(node.IP, chunk, false); err != nil || tracker.removed != 0 || tracker.registered != 87 {
-		t.Fatal("D5 chunk must only register listed devices and profile")
-	}
-	if err := c.onSelfNodeInstanceListS(node, true, Property{EPC: 0xd6, EDT: chunk.EDT()}); err != nil || tracker.removed != 85 {
-		t.Fatalf("complete D6: %v removed=%d", err, tracker.removed)
-	}
+	require.NoError(t, c.onSelfNodeInstanceListS(node, true, *p))
+	require.Empty(t, tracker.removed)
+	require.ElementsMatch(t, append([]IPAndEOJ{node}, all[:84]...), tracker.registered)
+
+	tracker.registered = nil
+	chunk := echonet_lite.InstanceList{all[0].EOJ}
+	require.NoError(t, c.onInstanceList(node.IP, chunk, false))
+	require.Empty(t, tracker.removed)
+	require.ElementsMatch(t, []IPAndEOJ{node, all[0]}, tracker.registered)
+
+	tracker.registered = nil
+	require.NoError(t, c.onSelfNodeInstanceListS(node, true, Property{EPC: 0xd6, EDT: chunk.EDT()}))
+	require.ElementsMatch(t, all[1:], tracker.removed)
+	require.ElementsMatch(t, []IPAndEOJ{node, all[0]}, tracker.registered)
 	d.UpdateSensors(1, 210, 40)
 	frozen := d.devices.Filter(FilterCriteria{})
 	d.UpdateSensors(1, 250, 45)
