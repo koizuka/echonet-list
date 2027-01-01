@@ -71,6 +71,33 @@ describe('DeviceCard', () => {
     vi.mocked(deviceIdHelper.getDeviceAliases).mockReturnValue({ aliases: [], deviceIdentifier: '192.168.1.100 0291:1' });
   });
 
+  describe('SwitchBot gateway details', () => {
+    it.each([
+      ['ja', 'SwitchBot中継 · BLE', 'SwitchBot中継 · クラウドAPI'],
+      ['en', 'SwitchBot gateway · BLE', 'SwitchBot gateway · Cloud API'],
+    ] as const)('shows the transport only in expanded gateway cards (%s)', (lang, ble, cloud) => {
+      vi.mocked(getCurrentLocale).mockReturnValue(lang);
+      const card = (device: Device, expanded: boolean) => (
+        <DeviceCard device={device} devices={{}} isExpanded={expanded} aliases={{}}
+          onToggleExpansion={vi.fn()} propertyDescriptions={{}} getDeviceClassCode={d => d.eoj.slice(0, 4)}
+          onPropertyChange={mockOnPropertyChange} />
+      );
+      const meter = { ...mockDevice, eoj: '0011:1', meterName: 'Room', properties: {} };
+      const humidifier = { ...mockDevice, eoj: '0139:1', cloudName: 'Humidifier', properties: {} };
+      const { rerender } = render(card(meter, false));
+      expect(screen.queryByText(ble)).toBeNull();
+      rerender(card(meter, true));
+      expect(screen.getByText(ble)).toBeInTheDocument();
+      rerender(card(humidifier, false));
+      expect(screen.queryByText(cloud)).toBeNull();
+      rerender(card(humidifier, true));
+      expect(screen.getByText(cloud)).toBeInTheDocument();
+      rerender(card({ ...mockDevice, name: 'SwitchBot', eoj: '0139:1' }, true));
+      expect(screen.queryByText(cloud)).toBeNull();
+      expect(screen.queryByText(ble)).toBeNull();
+    });
+  });
+
   describe('Compact Mode (collapsed)', () => {
     it('pairs only readings from the same meter in compact mode', () => {
       const temp = { ...mockDevice, meterName: 'Office', eoj: '0011:2', properties: { E0: { string: '23.0℃' } } };

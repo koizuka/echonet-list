@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronUp, RefreshCw, Trash2, History } from 'lucide-react';
+import { ChevronDown, ChevronUp, RefreshCw, Trash2, History, Bluetooth, Cloud } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PropertyRow } from '@/components/PropertyRow';
 import { AliasEditor } from '@/components/AliasEditor';
@@ -30,6 +31,8 @@ const messages = {
     aliasCount: (n: number) => `${n} aliases`,
     device: 'Device',
     lastSeen: 'Last seen',
+    switchBotBLE: 'SwitchBot gateway · BLE',
+    switchBotCloud: 'SwitchBot gateway · Cloud API',
   },
   ja: {
     history: '履歴を表示',
@@ -43,6 +46,8 @@ const messages = {
     aliasCount: (n: number) => `${n}個のエイリアス`,
     device: 'デバイス',
     lastSeen: '最終確認',
+    switchBotBLE: 'SwitchBot中継 · BLE',
+    switchBotCloud: 'SwitchBot中継 · クラウドAPI',
   },
 };
 
@@ -247,6 +252,15 @@ export function DeviceCard({
             </Button>
           </div>
         </div>
+        {isExpanded && (device.meterName || device.cloudName) && (
+          <Badge variant="secondary" className="self-start gap-1 font-medium">
+            {device.meterName ? (
+              <><Bluetooth className="size-3.5" aria-hidden="true" />{texts.switchBotBLE}</>
+            ) : (
+              <><Cloud className="size-3.5" aria-hidden="true" />{texts.switchBotCloud}</>
+            )}
+          </Badge>
+        )}
       </CardHeader>
       
       {/* Alias Editor - Full width below header */}
