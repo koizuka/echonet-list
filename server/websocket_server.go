@@ -956,6 +956,7 @@ func (ws *WebSocketServer) toProtocolDevice(device echonet_lite.IPAndEOJ, proper
 	if ws.handler != nil {
 		if data := ws.handler.GetDataManagementHandler(); data != nil {
 			result.MeterName = data.MeterName(device)
+			result.IsHub2 = data.IsHub2(device)
 			result.CloudName = data.CloudHumidifierName(device)
 		}
 	}

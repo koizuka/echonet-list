@@ -79,11 +79,11 @@ func startCatalog(parent context.Context, catalog switchbot.Catalog, syncNames b
 		return func() { cancel(); stop() }
 	}
 	applyNames := func(c switchbot.Catalog) {
-		names := make(map[byte]string, len(c))
+		names := make(map[byte]handler.MeterInfo, len(c))
 		for _, m := range c {
-			names[byte(m.Instance)] = m.Name
+			names[byte(m.Instance)] = handler.MeterInfo{Name: m.Name, Hub2: m.Hub2}
 		}
-		data.SetMeterNames(names)
+		data.SetMeterInfo(names)
 	}
 	applyNames(catalog)
 	done := make(chan struct{})

@@ -83,6 +83,31 @@ describe('DashboardCard', () => {
     });
   });
 
+  it.each(['same', 'other', 'offline', 'ambiguous', 'meter', 'unspecified'])('uses only a unique room Hub 2 (%s)', scenario => {
+    vi.mocked(getCurrentLocale).mockReturnValue('ja');
+    const room = scenario === 'unspecified' ? 'unspecified' : 'living2';
+    const humidifier = createDevice({ cloudName: 'Mist', eoj: '0139:1' });
+    humidifier.properties['81'] = { string: room };
+    humidifier.properties.F0 = { string: 'humidity' };
+    const hub = createDevice({ eoj: '0012:1', isHub2: scenario !== 'meter', isOffline: scenario === 'offline',
+      properties: { '81': { string: scenario === 'other' ? 'room2' : room }, E0: { number: 42 } } });
+    const devices: Record<string, Device> = { hub };
+    if (scenario === 'ambiguous') devices.second = { ...hub, eoj: '0012:2' };
+    renderWithTooltip(<DashboardCard device={humidifier} devices={devices} aliases={{}}
+      onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
+    expect(screen.queryByText('42%') !== null).toBe(scenario === 'same');
+    expect(screen.getByText('指定')).toBeInTheDocument();
+    expect(screen.getByRole('switch')).toBeInTheDocument();
+  });
+
+  it('prefers the reported strength when the humidifier is off', () => {
+    const device = createDevice({ cloudName: 'Mist', eoj: '0139:1',
+      properties: { '80': { string: 'off' }, C1: { string: 'high' }, F0: { string: 'level4' } } });
+    renderWithTooltip(<DashboardCard device={device} devices={{}} aliases={{}}
+      onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
+    expect(screen.getByText('high')).toBeInTheDocument();
+  });
+
   it.each([true, false])('shows the cloud power switch only with a status (offline: %s)', isOffline => {
     const device = createDevice({ cloudName: 'Study humidifier', eoj: '0139:2', isOffline });
     renderWithTooltip(<DashboardCard device={device} devices={{}} aliases={{}}

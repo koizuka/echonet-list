@@ -130,7 +130,20 @@ func (d *DataManagementHandler) ExpireSensors(instance byte) {
 	}
 }
 
-// MeterName is shared by both objects. A manual alias still takes precedence.
+type MeterInfo struct {
+	Name string
+	Hub2 bool
+}
+
+func (d *DataManagementHandler) IsHub2(dev IPAndEOJ) bool {
+	if d.MeterName(dev) == "" {
+		return false
+	}
+	v, _ := d.meterInfo.Load(byte(dev.EOJ.InstanceCode()))
+	info, _ := v.(MeterInfo)
+	return info.Hub2
+}
+
 func (d *DataManagementHandler) MeterName(dev IPAndEOJ) string {
 	if !dev.IP.Equal(net.ParseIP(sensorNodeAddress)) {
 		return ""
@@ -140,20 +153,21 @@ func (d *DataManagementHandler) MeterName(dev IPAndEOJ) string {
 	if dev.EOJ != pair[0].EOJ && dev.EOJ != pair[1].EOJ {
 		return ""
 	}
-	name, _ := d.meterNames.Load(n)
-	if name == nil || name == "" {
+	v, _ := d.meterInfo.Load(n)
+	info, _ := v.(MeterInfo)
+	if info.Name == "" {
 		return fmt.Sprintf("SwitchBot #%d", n)
 	}
-	return name.(string)
+	return info.Name
 }
 
 // SensorUpdates coalesces catalog changes independently of the device event queue.
 func (d *DataManagementHandler) SensorUpdates() <-chan struct{} { return d.sensorUpdates }
 
-func (d *DataManagementHandler) SetMeterNames(names map[byte]string) {
+func (d *DataManagementHandler) SetMeterInfo(names map[byte]MeterInfo) {
 	changed := false
 	for n, name := range names {
-		if old, _ := d.meterNames.Swap(n, name); old != name {
+		if old, _ := d.meterInfo.Swap(n, name); old != name {
 			changed = true
 		}
 	}

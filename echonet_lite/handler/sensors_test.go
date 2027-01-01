@@ -81,13 +81,13 @@ func TestMeterLocation(t *testing.T) {
 		}
 	}
 	set(c, pair[1], 0x41)
-	names := map[byte]string{}
+	names := map[byte]MeterInfo{}
 	for i := byte(1); i <= 127; i++ {
-		names[i] = "Room"
+		names[i] = MeterInfo{Name: "Room"}
 	}
-	d.SetMeterNames(names)
-	d.SetMeterNames(map[byte]string{127: "Outside"})
-	if len(d.SensorUpdates()) != 1 || d.MeterName(sensorPair(127)[0]) != "Outside" {
+	d.SetMeterInfo(names)
+	d.SetMeterInfo(map[byte]MeterInfo{127: {Name: "Outside", Hub2: true}})
+	if !d.IsHub2(sensorPair(127)[1]) || d.IsHub2(pair[0]) || len(d.SensorUpdates()) != 1 || d.MeterName(sensorPair(127)[0]) != "Outside" {
 		t.Fatal("expected a single catalog update")
 	}
 	d.UpdateSensors(2, 220, 42)
