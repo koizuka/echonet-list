@@ -7,7 +7,6 @@ import { AliasEditor } from '@/components/AliasEditor';
 import { DeviceDeleteConfirmDialog } from '@/components/DeviceDeleteConfirmDialog';
 import { DeviceHistoryDialog } from '@/components/DeviceHistoryDialog';
 import { meterReadings } from '@/libs/meter';
-import { MeterSummary } from './MeterSummary';
 import { DeviceIcon } from '@/components/DeviceIcon';
 import { useState } from 'react';
 import { isPropertyPrimary, getSortedPrimaryProperties, shouldShowPropertyInCompactMode } from '@/libs/deviceTypeHelper';
@@ -20,6 +19,7 @@ import { getCurrentLocale } from '@/libs/languageHelper';
 
 const messages = {
   en: {
+    offline: 'Offline',
     history: 'View device history',
     updating: 'Updating...',
     reconnect: 'Try to reconnect device',
@@ -35,6 +35,7 @@ const messages = {
     switchBotCloud: 'SwitchBot gateway · Cloud API',
   },
   ja: {
+    offline: 'オフライン',
     history: '履歴を表示',
     updating: '更新中...',
     reconnect: 'デバイスへの再接続を試す',
@@ -383,13 +384,27 @@ export function DeviceCard({
         </div>
 
         {/* Sensor properties in compact mode - positioned at the bottom */}
-        {!isExpanded && device.meterName && (
-          <MeterSummary device={device} devices={devices} />
-        )}
-        {!isExpanded && !device.meterName && primarySensorProps.length > 0 && (
+        {!isExpanded && (device.meterName || primarySensorProps.length > 0) && (
           <div className="border-t pt-2 mt-2">
             <div className="flex flex-wrap items-center">
-              {primarySensorProps
+              {device.meterName ? (
+                device.isOffline ? (
+                  <span className="mb-1 text-sm font-medium">{texts.offline}</span>
+                ) : readings.map(({ code, sensor, reading, label, value }) => (
+                  <PropertyRow
+                    key={code}
+                    device={sensor ?? device}
+                    epc="E0"
+                    value={reading ?? { string: value }}
+                    isCompact
+                    sensorLabel={label}
+                    onPropertyChange={onPropertyChange}
+                    propertyDescriptions={propertyDescriptions}
+                    classCode={code}
+                    isConnected={isConnected}
+                  />
+                ))
+              ) : primarySensorProps
                 .filter(([epc]) => shouldShowPropertyInCompactMode(epc, device, classCode))
                 .map(([epc, value]) => (
                   <PropertyRow

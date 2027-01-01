@@ -229,8 +229,16 @@ describe('DeviceCard', () => {
       render(<DeviceCard device={humidity} devices={{ [`${temp.ip} 0011:2`]: temp }}
         aliases={{}} isExpanded={false} onToggleExpansion={vi.fn()} propertyDescriptions={{}}
         getDeviceClassCode={() => '0012'} onPropertyChange={mockOnPropertyChange} />);
-      expect(screen.getByText('23.0℃')).toBeInTheDocument();
-      expect(screen.getByText('47%')).toBeInTheDocument();
+      const temperature = screen.getByText('23.0℃');
+      const footer = temperature.closest('.border-t');
+      expect(footer).toHaveClass('pt-2', 'mt-2');
+      for (const reading of [temperature, screen.getByText('47%')]) {
+        expect(footer).toContainElement(reading);
+        expect(reading).toHaveClass('text-sm', 'font-medium');
+        const row = reading.closest('[title]');
+        expect(row).toHaveClass('mr-3', 'mb-1');
+        expect(row?.querySelector('svg')).toHaveClass('h-3', 'w-3');
+      }
     });
     it('tracks the selected humidity refresh separately', () => {
       const temp = { ...mockDevice, meterName: 'Room', eoj: '0011:1', properties: { E0: { string: '20℃' } } };

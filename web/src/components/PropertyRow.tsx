@@ -11,6 +11,7 @@ interface PropertyRowProps {
   epc: string;
   value: PropertyValue;
   isCompact: boolean;
+  sensorLabel?: string;
   onPropertyChange: (target: string, epc: string, value: PropertyValue) => Promise<void>;
   propertyDescriptions: Record<string, PropertyDescriptionData>;
   classCode: string;
@@ -25,6 +26,7 @@ export function PropertyRow({
   epc,
   value,
   isCompact,
+  sensorLabel,
   onPropertyChange,
   propertyDescriptions,
   classCode,
@@ -90,7 +92,8 @@ export function PropertyRow({
   if (isCompact && isSensor && SensorIconComponent) {
     // Sensor properties in compact mode: icon + value only
     return (
-      <div className="inline-flex items-center gap-1 text-xs mr-3 mb-1" title={propertyName}>
+      <div className="inline-flex items-center gap-1 text-xs mr-3 mb-1" title={sensorLabel ?? propertyName}>
+        {sensorLabel && <span className="sr-only">{sensorLabel} </span>}
         <SensorIconComponent className={`h-3 w-3 ${sensorIconColor}`} />
         <div>
           {isSettable ? (
