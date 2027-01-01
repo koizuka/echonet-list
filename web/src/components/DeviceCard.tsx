@@ -53,6 +53,7 @@ interface DeviceCardProps {
   onPropertyChange: (target: string, epc: string, value: PropertyValue) => Promise<void>;
   onUpdateProperties?: (target: string) => Promise<void>;
   isUpdating?: boolean;
+  updatingDevices?: ReadonlySet<string>;
   propertyDescriptions: Record<string, PropertyDescriptionData>;
   getDeviceClassCode: (device: Device) => string;
   devices: Record<string, Device>;
@@ -73,7 +74,8 @@ export function DeviceCard({
   onToggleExpansion,
   onPropertyChange,
   onUpdateProperties,
-  isUpdating = false,
+  isUpdating: updatingPrimary = false,
+  updatingDevices,
   propertyDescriptions,
   getDeviceClassCode,
   devices,
@@ -90,6 +92,7 @@ export function DeviceCard({
   const [selected, setSelected] = useState(primary.eoj);
   const readings = primary.meterName ? meterReadings(primary, devices) : [];
   const device = (isExpanded && readings.find(r => r.sensor?.eoj === selected)?.sensor) || primary;
+  const isUpdating = updatingDevices?.has(`${device.ip} ${device.eoj}`) ?? updatingPrimary;
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isHistoryDialogOpen, setIsHistoryDialogOpen] = useState(false);
   const aliasInfo = deviceHasAlias(device, devices, aliases);

@@ -140,3 +140,40 @@ func TestMeterProperties(t *testing.T) {
 	node := IPAndEOJ{IP: net.ParseIP(sensorNodeAddress), EOJ: echonet_lite.NodeProfileObject}
 	check(node, map[EPCType]int{0x80: 1, 0x82: 4, 0x83: 17, 0x8a: 3, 0xd3: 3, 0xd4: 2, 0xd6: 13, 0xd7: 5})
 }
+
+func TestMeterSnapshot(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	d := h.data
+	instances := make([]byte, 43)
+	for i := range instances {
+		instances[i] = byte(i + 1)
+	}
+	d.RegisterSensors(instances)
+	node := IPAndEOJ{IP: net.ParseIP(sensorNodeAddress), EOJ: echonet_lite.NodeProfileObject}
+	count, _ := d.GetProperty(node, 0xd4)
+	classes, _ := d.GetProperty(node, 0xd7)
+	if count.EDT[1] != 3 || classes.EDT[0] != 2 {
+		t.Fatal("D4 includes the node profile, D7 excludes it")
+	}
+	p, _ := d.GetProperty(node, 0xd6)
+	list := echonet_lite.DecodeSelfNodeInstanceListS(p.EDT)
+	if list == nil || len(*list) != 84 || p.EDT[0] != 86 {
+		t.Fatal("invalid short list")
+	}
+	d.UpdateSensors(1, 210, 40)
+	frozen := d.devices.Filter(FilterCriteria{})
+	d.UpdateSensors(1, 250, 45)
+	old, _ := frozen.GetProperty(sensorPair(1)[1], 0xe0)
+	if old.EDT[0] != 40 {
+		t.Fatal("snapshot changed")
+	}
+	old.EDT[0] = 99
+	current, _ := d.GetProperty(sensorPair(1)[1], 0xe0)
+	if current.EDT[0] != 45 {
+		t.Fatal("shared reading")
+	}
+}

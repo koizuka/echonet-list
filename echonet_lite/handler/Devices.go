@@ -513,7 +513,7 @@ func (d Devices) Filter(criteria FilterCriteria) Devices {
 				ipAddr := net.ParseIP(ip)
 				if ipAddr != nil {
 					device := IPAndEOJ{IP: ipAddr, EOJ: eoj}
-					if d.IsOffline(device) {
+					if d.isOfflineNoLock(device.Key()) {
 						continue
 					}
 				}
@@ -541,7 +541,13 @@ func (d Devices) Filter(criteria FilterCriteria) Devices {
 			if _, ok := filtered.data[ip]; !ok {
 				filtered.data[ip] = make(map[EOJ]EPCPropertyMap)
 			}
-			filtered.data[ip][eoj] = props
+			// The filtered result has its own lock. Snapshot while the source is locked.
+			snapshot := make(EPCPropertyMap, len(props))
+			for epc, p := range props {
+				p.EDT = bytes.Clone(p.EDT)
+				snapshot[epc] = p
+			}
+			filtered.data[ip][eoj] = snapshot
 		}
 	}
 
@@ -587,7 +593,7 @@ func (d Devices) ListDevicePropertyData() []DevicePropertyData {
 	}
 
 	// デバイスのリストを取得
-	ipAndEOJs := d.ListIPAndEOJ()
+	ipAndEOJs := d.listIPAndEOJLocked()
 
 	// IPアドレスとEOJでソート
 	sort.Slice(ipAndEOJs, func(i, j int) bool {
@@ -744,7 +750,10 @@ func (h Devices) CountAll() int {
 func (h Devices) ListIPAndEOJ() []IPAndEOJ {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
+	return h.listIPAndEOJLocked()
+}
 
+func (h Devices) listIPAndEOJLocked() []IPAndEOJ {
 	var devices []IPAndEOJ
 	for ipStr, eojMap := range h.data {
 		ip := net.ParseIP(ipStr)

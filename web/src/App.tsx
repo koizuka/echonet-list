@@ -810,7 +810,7 @@ function App() {
                         onToggleExpansion={() => cardExpansion.toggleCard(deviceKey)}
                         onPropertyChange={handlePropertyChange}
                         onUpdateProperties={handleUpdateProperties}
-                        isUpdating={updatingDevices.has(deviceKey)}
+                        updatingDevices={updatingDevices}
                         propertyDescriptions={echonet.propertyDescriptions}
                         getDeviceClassCode={echonet.getDeviceClassCode}
                         devices={echonet.devices}

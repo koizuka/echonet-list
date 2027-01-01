@@ -70,6 +70,7 @@ func (d *DataManagementHandler) RegisterSensors(instances []byte) {
 	short := list[:min(len(list), 84)]
 	edt := short.EDT()
 	edt[0] = byte(len(list))
+	// Part 2 §6 (5), (8): D4 includes the node profile, D7 excludes it.
 	classes := []byte{2, 0, 0x11, 0, 0x12}
 	if len(list) == 0 {
 		classes = []byte{0}

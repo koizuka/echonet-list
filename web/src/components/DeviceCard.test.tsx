@@ -81,6 +81,17 @@ describe('DeviceCard', () => {
       expect(screen.getByText('23.0℃')).toBeInTheDocument();
       expect(screen.getByText('47%')).toBeInTheDocument();
     });
+    it('tracks the selected humidity refresh separately', () => {
+      const temp = { ...mockDevice, meterName: 'Room', eoj: '0011:1', properties: { E0: { string: '20℃' } } };
+      const humidity = { ...temp, eoj: '0012:1', properties: { E0: { string: '45%' } } };
+      const key = `${temp.ip} 0012:1`;
+      render(<DeviceCard device={temp} devices={{ [key]: humidity }} updatingDevices={new Set([key])}
+        aliases={{}} isExpanded onToggleExpansion={vi.fn()} propertyDescriptions={{}} onUpdateProperties={mockOnUpdateProperties}
+        getDeviceClassCode={d => d.eoj.slice(0, 4)} onPropertyChange={mockOnPropertyChange} />);
+      expect(screen.getByTestId('update-properties-button')).toBeEnabled();
+      fireEvent.click(screen.getByRole('button', { name: /Humidity 45%/ }));
+      expect(screen.getByTestId('update-properties-button')).toBeDisabled();
+    });
     it('does not borrow a reading from another instance', () => {
       const temp = { ...mockDevice, meterName: 'Office', eoj: '0011:3', properties: { E0: { string: '31℃' } } };
       const humidity = { ...temp, eoj: '0012:2', properties: { E0: { string: '47%' } } };
