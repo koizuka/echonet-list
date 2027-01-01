@@ -1,5 +1,4 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { BlindControl } from './BlindControl';
 
@@ -8,8 +7,7 @@ vi.mock('@/libs/languageHelper', () => ({ getCurrentLocale: () => 'ja' }));
 async function openControl() {
   const apply = vi.fn().mockResolvedValue(undefined);
   render(<BlindControl name="Window" position={36} disabled={false} apply={apply} />);
-  await userEvent.click(screen.getByText('開閉を調整'));
-  const slider = screen.getByRole('slider');
+  const slider = screen.getByRole('slider').parentElement!;
   slider.setPointerCapture = vi.fn();
   slider.getBoundingClientRect = () => new DOMRect(0, 0, 216, 44);
   return { apply, slider };

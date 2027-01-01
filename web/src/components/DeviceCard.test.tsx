@@ -71,7 +71,7 @@ describe('DeviceCard', () => {
     vi.mocked(deviceIdHelper.getDeviceAliases).mockReturnValue({ aliases: [], deviceIdentifier: '192.168.1.100 0291:1' });
   });
 
-  it('sends one explicit blind adjustment only after Apply', async () => {
+  it('shows an inline blind slider and confirms keyboard and preset changes with Apply', async () => {
     const user = userEvent.setup();
     const device = { ...mockDevice, eoj: '0260:7', blindName: 'Window', properties: {
       '9E': { EDT: btoa(String.fromCharCode(2, 0x81, 0xf5)) },
@@ -82,12 +82,10 @@ describe('DeviceCard', () => {
         F5: { description: 'Tilt control', numberDesc: { min: 0, max: 100, offset: 0, unit: '', edtLen: 1 } },
       } } }} getDeviceClassCode={d => d.eoj.slice(0, 4)}
       onPropertyChange={mockOnPropertyChange} />);
-    await user.click(screen.getByText('Adjust tilt'));
-    expect(screen.getByText('Apply')).toBeDisabled();
+    expect(screen.getByRole('slider')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Up closed' }));
     await user.click(screen.getByText('Cancel'));
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
-    await user.click(screen.getByText('Adjust tilt'));
     fireEvent.change(screen.getByRole('slider'), { target: { value: '35' } });
     expect(screen.getByText('Down 70%')).toBeInTheDocument();
     expect(mockOnPropertyChange).not.toHaveBeenCalled();

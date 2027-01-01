@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { getCurrentLocale } from '@/libs/languageHelper';
 
@@ -10,10 +9,10 @@ interface Props {
   apply: (position: number) => Promise<void>;
 }
 
-// Match the 16px thumb's travel, including the half-thumb inset at each end.
-function positionAt(input: HTMLInputElement, x: number) {
-  const { left, width } = input.getBoundingClientRect();
-  if (width <= 16 || x < left || x > left + width) return undefined;
+// The 16px thumb travels between two 8px insets.
+function positionAt(track: HTMLElement, x: number, y: number) {
+  const { left, width, top, bottom } = track.getBoundingClientRect();
+  if (width <= 16 || x < left || x > left + width || y < top - 32 || y > bottom + 32) return undefined;
   return Math.max(0, Math.min(100, Math.round((x - left - 8) * 100 / (width - 16))));
 }
 
@@ -21,112 +20,89 @@ export function BlindControl({ position, disabled, name, apply }: Props) {
   const ja = getCurrentLocale() === 'ja';
   const [draft, setDraft] = useState<number>();
   const [hover, setHover] = useState<number>();
-  const active = useRef<number | undefined>(undefined);
-  const cancelPointer = () => {
-    active.current = undefined;
-    setHover(undefined);
-  };
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<number>();
   const [failed, setFailed] = useState<number>();
-  const locked = disabled || position == null || pending;
-  const preview = locked ? draft : hover ?? draft;
+  const active = useRef<number | undefined>(undefined);
+  const locked = disabled || position == null || pending != null;
+  const preview = locked ? position : hover ?? draft ?? position;
   const label = (p: number) => {
     if (p === 50) return ja ? '全開' : 'Fully open';
     const direction = p < 50 ? (ja ? '下向き' : 'Down') : (ja ? '上向き' : 'Up');
     const opening = 2 * Math.min(p, 100 - p);
     return direction + ' ' + (opening ? opening + '%' : ja ? '全閉' : 'closed');
   };
-  const submit = async (target: number | undefined) => {
-    if (locked || target == null || draft == null) return;
+  const cancelPointer = () => {
+    active.current = undefined;
     setHover(undefined);
-    setDraft(target);
-    if (target === position) return;
-    setPending(true);
+  };
+  const submit = async (target?: number) => {
+    if (locked || target == null) return;
+    setDraft(undefined);
     setFailed(undefined);
+    if (target === position) return;
+    setPending(target);
     try {
       await apply(target);
-      setDraft(undefined);
     } catch {
       setFailed(target);
     } finally {
-      setPending(false);
+      setPending(undefined);
     }
   };
-  return <>
-    <Button size="sm" variant="outline" disabled={locked} onClick={() => { setFailed(undefined); cancelPointer(); setDraft(position); }}>
-      {ja ? '開閉を調整' : 'Adjust tilt'}
-    </Button>
-    <AlertDialog open={draft != null} onOpenChange={open => { if (!open && !pending) setDraft(undefined); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{name}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {ja ? '現在の状態' : 'Current position'} · {position == null ? '—' : label(position)}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <div className="space-y-3">
-          <div className="relative pt-12">
-            <output className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-sm font-medium tabular-nums text-background"
-              style={{ left: `clamp(4.5rem, ${preview ?? 50}%, 100% - 4.5rem)` }}>
-              {preview != null && label(preview)}
-              {preview === 50 ? ' 100%' : preview === 0 || preview === 100 ? ' 0%' : ''}
-            </output>
-            <div className="relative mx-2 flex h-11 items-center rounded-md has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
-              <div className="h-1.5 w-full rounded-full bg-muted-foreground/30" />
-              <div className="absolute left-1/2 h-3 w-px bg-muted-foreground" />
-              <div className="absolute size-4 -translate-x-1/2 rounded-full border-2 border-background bg-teal-600 shadow"
-                style={{ left: (preview ?? 50) + '%' }} />
-              <input type="range" dir="ltr" className="absolute -inset-x-2 h-full w-[calc(100%+1rem)] cursor-pointer touch-pan-y opacity-0 disabled:cursor-default"
-                aria-label={ja ? '羽根の角度' : 'Slat tilt'}
-                aria-valuetext={preview != null ? label(preview) : undefined}
-                min={0} max={100} step={1} value={preview ?? 50} disabled={locked}
-                onPointerDown={event => {
-                  if (locked || !event.isPrimary || event.button !== 0) return;
-                  event.preventDefault();
-                  event.currentTarget.focus({ preventScroll: true });
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  active.current = event.pointerId;
-                  setHover(positionAt(event.currentTarget, event.clientX));
-                }}
-                onPointerMove={event => {
-                  if (locked || !event.isPrimary) return;
-                  if (active.current === event.pointerId || (active.current == null && event.pointerType === 'mouse')) {
-                    setHover(positionAt(event.currentTarget, event.clientX));
-                  }
-                }}
-                onPointerLeave={() => { if (active.current == null) setHover(undefined); }}
-                onPointerCancel={cancelPointer}
-                onLostPointerCapture={cancelPointer}
-                onBlur={cancelPointer}
-                onPointerUp={event => {
-                  if (active.current !== event.pointerId) return;
-                  cancelPointer();
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  if (event.clientY < rect.top - 32 || event.clientY > rect.bottom + 32) return;
-                  void submit(positionAt(event.currentTarget, event.clientX));
-                }}
-                onKeyDown={cancelPointer}
-                onChange={event => {
-                  if (active.current == null) setDraft(event.target.valueAsNumber);
-                }} />
-            </div>
-          </div>
-          <p className="text-center text-xs text-muted-foreground">
-            {ja ? 'クリック、またはドラッグして指を離すと動きます。' : 'Click or release after dragging to move the blind.'}
-          </p>
-          <div className="flex justify-between gap-1">
-            {[0, 50, 100].map(p => <Button key={p} size="sm" variant={draft === p ? 'default' : 'outline'}
-              disabled={locked} onClick={() => setDraft(p)}>{label(p)}</Button>)}
-          </div>
-        </div>
-        {failed != null && failed === draft && position !== failed && <p role="alert">{ja ? '反映を確認できません。現在の状態を確認してください。' : 'Could not confirm the change. Check the current position.'}</p>}
-        <AlertDialogFooter>
-          <Button variant="outline" disabled={pending} onClick={() => setDraft(undefined)}>{ja ? 'キャンセル' : 'Cancel'}</Button>
-          <Button disabled={locked || draft === position} onClick={() => submit(draft)}>
-            {pending ? (ja ? '確認中…' : 'Checking…') : (ja ? '適用' : 'Apply')}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  </>;
+
+  return <div className="w-full">
+    <div className="flex items-center justify-between gap-1 text-xs">
+      <span className="text-muted-foreground">{ja ? '開閉操作' : 'Tilt control'}</span>
+      <output className="font-medium tabular-nums">
+        {pending != null ? (ja ? '確認中…' : 'Checking…') : preview == null ? '—' : label(preview)}
+        {pending == null && (preview === 50 ? ' 100%' : preview === 0 || preview === 100 ? ' 0%' : '')}
+      </output>
+    </div>
+    <div className="relative flex h-11 touch-pan-y items-center rounded-md px-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring cursor-pointer has-[:disabled]:cursor-default"
+      onPointerDown={event => {
+        if (locked || !event.isPrimary || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        active.current = event.pointerId;
+        setHover(positionAt(event.currentTarget, event.clientX, event.clientY));
+      }}
+      onPointerMove={event => {
+        if (locked || !event.isPrimary) return;
+        if (active.current === event.pointerId || (active.current == null && event.pointerType === 'mouse')) {
+          setHover(positionAt(event.currentTarget, event.clientX, event.clientY));
+        }
+      }}
+      onPointerLeave={() => { if (active.current == null) setHover(undefined); }}
+      onPointerCancel={cancelPointer}
+      onLostPointerCapture={cancelPointer}
+      onPointerUp={event => {
+        if (active.current !== event.pointerId) return;
+        cancelPointer();
+        void submit(positionAt(event.currentTarget, event.clientX, event.clientY));
+      }}>
+      <div className="relative h-1.5 w-full rounded-full bg-muted-foreground/25">
+        <div className="absolute left-1/2 top-1/2 h-3 w-px -translate-y-1/2 bg-muted-foreground" />
+        {preview != null && <div className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-teal-600 shadow"
+          style={{ left: preview + '%' }} />}
+      </div>
+      <input type="range" className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+        aria-label={name + (ja ? ' 羽根の角度' : ' Slat tilt')}
+        aria-valuetext={preview != null ? label(preview) : undefined}
+        min={0} max={100} step={1} value={preview ?? 50} disabled={locked}
+        onKeyDown={event => {
+          cancelPointer();
+          if (event.key === 'Escape') setDraft(undefined);
+          if (event.key === 'Enter') void submit(draft);
+        }}
+        onChange={event => setDraft(event.target.valueAsNumber)} />
+    </div>
+    <div className="flex justify-between gap-1">
+      {[0, 50, 100].map(p => <Button key={p} size="sm" className="h-6 px-1 text-xs" variant={draft === p ? 'secondary' : 'ghost'}
+        disabled={locked} onClick={() => setDraft(p)}>{label(p)}</Button>)}
+    </div>
+    {failed != null && position !== failed && <p role="alert" className="text-xs text-destructive">{ja ? '反映を確認できません。現在の状態を確認してください。' : 'Could not confirm the change. Check the current position.'}</p>}
+    {!locked && draft != null && draft !== position && <div className="mt-1 flex justify-end gap-2">
+      <Button size="sm" variant="outline" onClick={() => setDraft(undefined)}>{ja ? 'キャンセル' : 'Cancel'}</Button>
+      <Button size="sm" onClick={() => submit(draft)}>{ja ? '適用' : 'Apply'}</Button>
+    </div>}
+  </div>;
 }
