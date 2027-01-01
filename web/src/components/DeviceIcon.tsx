@@ -35,6 +35,8 @@ export function DeviceIcon({ device, classCode, className = '' }: DeviceIconProp
 // Helper function to get human-readable device type names
 function getDeviceTypeName(classCode: string): string {
   const deviceTypes: Record<string, string> = {
+    '0011': 'Temperature Sensor',
+    '0012': 'Humidity Sensor',
     '0130': 'Air Conditioner',
     '027B': 'Floor Heating',
     '0291': 'Lighting',

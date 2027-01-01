@@ -148,6 +148,7 @@ type Message struct {
 
 // Device represents an ECHONET Lite device
 type Device struct {
+	MeterName  string                  `json:"meterName,omitempty"`
 	IP         string                  `json:"ip"`
 	EOJ        string                  `json:"eoj"`
 	Name       string                  `json:"name"`

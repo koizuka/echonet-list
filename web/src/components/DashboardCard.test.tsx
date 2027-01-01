@@ -83,6 +83,16 @@ describe('DashboardCard', () => {
     });
   });
 
+  it('shows both readings and the registered name while collapsed', () => {
+    const temp = createDevice({ meterName: 'Office', eoj: '0011:1', properties: { E0: { string: '-3.5℃' } } });
+    const humidity = createDevice({ meterName: 'Office', eoj: '0012:1', properties: { E0: { string: '62%' } } });
+    renderWithTooltip(<DashboardCard device={temp} devices={{ [`${temp.ip} 0012:1`]: humidity }}
+      onPropertyChange={mockOnPropertyChange} propertyDescriptions={{}} aliases={{}} />);
+    expect(screen.getByText('-3.5℃')).toBeInTheDocument();
+    expect(screen.getByText('62%')).toBeInTheDocument();
+    expect(screen.getByText('Office')).toBeInTheDocument();
+  });
+
   describe('localization', () => {
     it('should label the expand toggle in Japanese for a Japanese locale', () => {
       vi.mocked(getCurrentLocale).mockReturnValue('ja');

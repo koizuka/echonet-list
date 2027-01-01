@@ -64,6 +64,7 @@ type WeatherConfig struct {
 // Config はアプリケーション全体の設定を表す
 type Config struct {
 	SwitchBot struct {
+		Sync   bool           `toml:"sync"`
 		Meters map[string]int `toml:"meters"`
 	} `toml:"switchbot"`
 	Weather WeatherConfig `toml:"weather"`

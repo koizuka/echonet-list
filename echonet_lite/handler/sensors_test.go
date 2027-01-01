@@ -54,3 +54,54 @@ func TestLocalSensorIsolation(t *testing.T) {
 		t.Fatal("unstable identity")
 	}
 }
+
+func TestMeterLocation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "locations.json")
+	load := func() (*DataManagementHandler, *CommunicationHandler) {
+		h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { h.Close() })
+		loc := NewDeviceLocations(path)
+		if err := loc.Load(); err != nil {
+			t.Fatal(err)
+		}
+		h.data.sensorLocations = loc
+		h.data.RegisterSensors([]byte{1, 2})
+		return h.data, &CommunicationHandler{dataAccessor: h.data, deviceLocations: loc}
+	}
+	d, c := load()
+	pair := sensorPair(1)
+	set := func(c *CommunicationHandler, dev IPAndEOJ, code byte) {
+		if _, err := c.SetProperties(dev, Properties{{EPC: 0x81, EDT: []byte{code}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(c, pair[1], 0x41)
+	d.SetMeterName(1, "Room")
+	d.UpdateSensors(2, 220, 42)
+	d.RegisterSensors([]byte{1, 2, 3})
+	if d.IsOffline(sensorPair(2)[0]) || !d.IsOffline(pair[0]) || d.MeterName(pair[1]) != "Room" {
+		t.Fatal("registration changed availability or name")
+	}
+	check := func(d *DataManagementHandler, code byte) {
+		for _, dev := range pair {
+			p, ok := d.GetProperty(dev, 0x81)
+			if !ok || p.EDT[0] != code || !d.HasEPCInPropertyMap(dev, SetPropertyMap, 0x81) {
+				t.Fatal("location mismatch")
+			}
+		}
+	}
+	check(d, 0x41)
+	d, c = load()
+	check(d, 0x41)
+	set(c, pair[0], 0x0a)
+	check(d, 0x0a)
+	if _, err := c.SetProperties(pair[1], Properties{{EPC: 0x81, EDT: []byte{1}}}); err == nil {
+		t.Fatal("reserved value accepted")
+	}
+	d.ExpireSensors(1)
+	d.UpdateSensors(1, 230, 52)
+	check(d, 0x0a)
+}

@@ -1,6 +1,7 @@
 // ECHONET WebSocket Protocol Types
 
 export type Device = {
+  meterName?: string;
   ip: string;
   eoj: string;
   name: string;

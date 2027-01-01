@@ -72,6 +72,15 @@ describe('DeviceCard', () => {
   });
 
   describe('Compact Mode (collapsed)', () => {
+    it('pairs only readings from the same meter in compact mode', () => {
+      const temp = { ...mockDevice, meterName: 'Office', eoj: '0011:2', properties: { E0: { string: '23.0℃' } } };
+      const humidity = { ...temp, eoj: '0012:2', properties: { E0: { string: '47%' } } };
+      render(<DeviceCard device={humidity} devices={{ [`${temp.ip} 0011:2`]: temp }}
+        aliases={{}} isExpanded={false} onToggleExpansion={vi.fn()} propertyDescriptions={{}}
+        getDeviceClassCode={() => '0012'} onPropertyChange={mockOnPropertyChange} />);
+      expect(screen.getByText('23.0℃')).toBeInTheDocument();
+      expect(screen.getByText('47%')).toBeInTheDocument();
+    });
     it('should show only primary properties in compact mode', () => {
       render(
         <DeviceCard

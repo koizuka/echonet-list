@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   AirVent,
+  Thermometer,
+  Droplets,
   Heater,
   Lightbulb,
   LampCeiling,
@@ -20,6 +22,8 @@ export const DEFAULT_DEVICE_ICON = CircleHelp;
  * Mapping of ECHONET Lite device class codes to Lucide icons
  */
 export const DEVICE_CLASS_ICONS: Record<string, LucideIcon> = {
+  '0011': Thermometer,
+  '0012': Droplets,
   // Home Air Conditioner
   '0130': AirVent,
   

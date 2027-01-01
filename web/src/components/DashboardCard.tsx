@@ -1,6 +1,7 @@
 import { TriangleAlert, Unplug } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { MeterSummary } from './MeterSummary';
 import { DeviceIcon } from '@/components/DeviceIcon';
 import { PropertySwitchControl } from './PropertyEditControls/PropertySwitchControl';
 import { getDashboardStatusProperties } from '@/libs/deviceTypeHelper';
@@ -45,7 +46,7 @@ export function DashboardCard({
 }: DashboardCardProps) {
   const classCode = device.eoj.split(':')[0];
   const aliasInfo = deviceHasAlias(device, devices, aliases);
-  const deviceName = aliasInfo.aliasName || device.name;
+  const deviceName = aliasInfo.aliasName || device.meterName || device.name;
   const texts = messages[getCurrentLocale()];
 
   // Get operation status for on/off control
@@ -128,7 +129,7 @@ export function DashboardCard({
               aria-label={`${deviceName}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
               data-testid={`dashboard-card-expandable-${device.ip}-${device.eoj}`}
             >
-              <DeviceIcon device={device} classCode={classCode} className="flex-shrink-0" />
+              {(!device.meterName || isOffline) && <DeviceIcon device={device} classCode={classCode} className="flex-shrink-0" />}
               {isFaulty && (
                 <TriangleAlert
                   className="w-3.5 h-3.5 flex-shrink-0 text-red-600 dark:text-red-400"
@@ -143,6 +144,8 @@ export function DashboardCard({
                     <Unplug className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
                     <span>{texts.offline}</span>
                   </span>
+                ) : device.meterName ? (
+                  <MeterSummary device={device} devices={devices} />
                 ) : statusItems.length > 0 ? (
                   statusItems.map((item, index) => (
                     <span key={index}>
@@ -177,8 +180,7 @@ export function DashboardCard({
         )}
       </div>
 
-      {/* Line 2: Device name (only when expanded) */}
-      {isExpanded && (
+      {(isExpanded || device.meterName) && (
         <div className="text-xs text-muted-foreground dark:text-foreground truncate mt-0.5" title={deviceName}>
           {deviceName}
         </div>

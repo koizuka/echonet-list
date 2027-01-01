@@ -946,13 +946,19 @@ func (ws *WebSocketServer) toProtocolDevice(device echonet_lite.IPAndEOJ, proper
 	if ws.handler != nil {
 		isOffline = ws.handler.IsOffline(device)
 	}
-	return protocol.DeviceToProtocol(
+	result := protocol.DeviceToProtocol(
 		device,
 		ws.getIDString(device),
 		properties,
 		ws.handler.GetLastUpdateTime(device),
 		isOffline,
 	)
+	if ws.handler != nil {
+		if data := ws.handler.GetDataManagementHandler(); data != nil {
+			result.MeterName = data.MeterName(device)
+		}
+	}
+	return result
 }
 
 // generateAndSendInitialState generates and sends the initial state data
@@ -1281,6 +1287,11 @@ func (ws *WebSocketServer) listenForNotifications() {
 					false, // Device is online when added
 				)
 
+				if data := ws.handler.GetDataManagementHandler(); data != nil && data.MeterName(device) != "" {
+					for _, entry := range data.ListDevices(handler.FilterCriteria{Device: handler.DeviceSpecifierFromIPAndEOJ(device)}) {
+						protoDevice = ws.toProtocolDevice(device, entry.Properties)
+					}
+				}
 				payload := protocol.DeviceAddedPayload{
 					Device: protoDevice,
 				}

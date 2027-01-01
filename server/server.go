@@ -47,10 +47,16 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 		}
 	}
 
-	var meters switchbot.Meters
+	var catalog switchbot.Catalog
+	var syncNames bool
 	if cfg != nil {
 		var err error
-		meters, err = switchbot.NewMeters(cfg.SwitchBot.Meters)
+		syncNames = cfg.SwitchBot.Sync
+		path := ""
+		if syncNames {
+			path = catalogFile
+		}
+		catalog, err = switchbot.LoadCatalog(path, cfg.SwitchBot.Meters)
 		if err != nil {
 			return nil, err
 		}
@@ -94,8 +100,8 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 	}()
 
 	var stop func()
-	if len(meters) > 0 {
-		stop = startMeters(ctx, meters, liteHandler.GetDataManagementHandler())
+	if len(catalog) > 0 || syncNames {
+		stop = startCatalog(ctx, catalog, syncNames, liteHandler.GetDataManagementHandler())
 	}
 	return &Server{
 		stopMeters:  stop,

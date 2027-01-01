@@ -14,6 +14,8 @@ import (
 
 // DataManagementHandler は、データ管理機能を担当する構造体
 type DataManagementHandler struct {
+	meterNames       sync.Map // byte instance -> SwitchBot name
+	sensorLocations  *DeviceLocations
 	devices          Devices                     // デバイス情報
 	DeviceAliases    *DeviceAliases              // デバイスエイリアス
 	DeviceGroups     *DeviceGroups               // デバイスグループ

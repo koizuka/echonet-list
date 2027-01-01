@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"echonet-list/echonet_lite"
 	"encoding/binary"
+	"fmt"
 	"net"
 	"slices"
 	"time"
@@ -68,8 +69,25 @@ func (d *DataManagementHandler) RegisterSensors(instances []byte) {
 	now := time.Now()
 	d.devices.RegisterProperties(node, props, now)
 	for _, n := range instances {
-		for _, dev := range sensorPair(n) {
-			props := readOnlyProperties(Property{EPC: echonet_lite.EPCSensorMeasurement})
+		pair := sensorPair(n)
+		location := []byte{0}
+		if l := d.sensorLocations; l != nil {
+			l.mu.Lock()
+			if saved, ok := l.locations[d.GetIDString(pair[0])]; ok {
+				location = slices.Clone(saved)
+			}
+			l.mu.Unlock()
+		}
+		for _, dev := range pair {
+			if d.IsKnownDevice(dev) {
+				continue
+			}
+			props := readOnlyProperties(Property{EPC: echonet_lite.EPCSensorMeasurement}, Property{EPC: echonet_lite.EPCInstallationLocation, EDT: location})
+			for i, p := range props {
+				if p.EPC == echonet_lite.EPCSetPropertyMap {
+					props[i].EDT = PropertyMap{echonet_lite.EPCInstallationLocation: {}}.Encode()
+				}
+			}
 			d.devices.RegisterProperties(dev, props, now)
 			d.SetOffline(dev, true)
 		}
@@ -88,4 +106,71 @@ func (d *DataManagementHandler) ExpireSensors(instance byte) {
 	for _, dev := range sensorPair(instance) {
 		d.SetOffline(dev, true)
 	}
+}
+
+// MeterName is shared by both objects. A manual alias still takes precedence.
+func (d *DataManagementHandler) MeterName(dev IPAndEOJ) string {
+	if !dev.IP.Equal(net.ParseIP(sensorNodeAddress)) {
+		return ""
+	}
+	n := byte(dev.EOJ.InstanceCode())
+	pair := sensorPair(n)
+	if dev.EOJ != pair[0].EOJ && dev.EOJ != pair[1].EOJ {
+		return ""
+	}
+	name, _ := d.meterNames.Load(n)
+	if name == nil || name == "" {
+		return fmt.Sprintf("SwitchBot #%d", n)
+	}
+	return name.(string)
+}
+
+func (d *DataManagementHandler) SetMeterName(n byte, name string) {
+	if old, _ := d.meterNames.Swap(n, name); old == name {
+		return
+	}
+	for _, dev := range sensorPair(n) {
+		d.notifier.RelayDeviceEvent(DeviceEvent{Device: dev, Type: DeviceEventAdded})
+	}
+}
+
+func (h *CommunicationHandler) setSensorLocation(dev IPAndEOJ, props Properties) (DeviceAndProperties, error) {
+	l := h.deviceLocations
+	if l == nil || len(props) != 1 || props[0].EPC != echonet_lite.EPCInstallationLocation || !h.dataAccessor.HasEPCInPropertyMap(dev, SetPropertyMap, props[0].EPC) {
+		return DeviceAndProperties{}, fmt.Errorf("only sensor location is writable")
+	}
+	edt := props[0].EDT
+	if len(edt) != 1 || (edt[0] > 0 && edt[0] < 8) || (edt[0] >= 128 && edt[0] != 255) {
+		return DeviceAndProperties{}, fmt.Errorf("invalid installation location")
+	}
+	pair := sensorPair(byte(dev.EOJ.InstanceCode()))
+	defer l.lockDevice(pair[0])()
+	id := h.dataAccessor.GetIDString(pair[0])
+	if id == "" {
+		return DeviceAndProperties{}, fmt.Errorf("unknown sensor")
+	}
+	if err := l.storeSensorLocation(id, edt); err != nil {
+		return DeviceAndProperties{}, err
+	}
+	for _, target := range pair {
+		h.dataAccessor.RegisterProperties(target, props)
+	}
+	return DeviceAndProperties{Device: dev, Properties: props}, nil
+}
+
+// Local sensors have no physical device to recover the location from.
+func (l *DeviceLocations) storeSensorLocation(id IDString, edt []byte) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	old, ok := l.locations[id]
+	l.locations[id] = slices.Clone(edt)
+	if err := l.writeFile(); err != nil {
+		if ok {
+			l.locations[id] = old
+		} else {
+			delete(l.locations, id)
+		}
+		return err
+	}
+	return nil
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -38,14 +39,19 @@ type Sample struct {
 	Reading
 }
 
+// Receiver swaps immutable address maps without interrupting discovery.
+type Receiver struct{ meters atomic.Pointer[Meters] }
+
+func (r *Receiver) Configure(m Meters) { r.meters.Store(&m) }
+
 // Watch keeps the controller running across BlueZ restarts. Only the device
 // type is retained between signals, never measurement bytes from a past event.
-func (m Meters) Watch(ctx context.Context, out chan<- Sample) {
+func (r *Receiver) Watch(ctx context.Context, out chan<- Sample) {
 	for ctx.Err() == nil {
 		models := map[byte]string{}
 		err := discover(ctx, func() {}, 0, func(ev *dbus.Signal) {
 			path, p := deviceUpdate(ev)
-			n, ok := m[path]
+			n, ok := (*r.meters.Load())[path]
 			if !ok {
 				return
 			}
