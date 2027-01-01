@@ -121,7 +121,7 @@ describe('DeviceCard', () => {
     expect(mockOnPropertyChange).toHaveBeenNthCalledWith(2, device.ip + ' 0260:7', 'F5', { number: 100 });
   });
 
-  it.each([[0, 15], [100, 0]])('shows blind tilt, %i%% battery and light level %i on a collapsed card', (battery, light) => {
+  it.each([[0, 15], [20, 7], [21, 1], [100, 0]])('shows blind tilt, %i%% battery and light level %i on a collapsed card', (battery, light) => {
     vi.mocked(getCurrentLocale).mockReturnValue('ja');
     const device = { ...mockDevice, eoj: '0260:7', blindName: 'ブラインドポール', properties: {
       '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(1, 0x81)) },
@@ -138,6 +138,8 @@ describe('DeviceCard', () => {
     for (const text of ['ブラインドポール', '下向き', '72%', battery + '%', /明るさレベル/, String(light)]) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
+    expect(screen.getByRole('meter', { name: '明るさレベル' })).toHaveAttribute('value', String(light));
+    expect(!!screen.queryByText('残量低下')).toBe(battery <= 20);
     const lightValue = screen.getByText(String(light));
     expect(lightValue.compareDocumentPosition(screen.getByText(battery + '%')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();

@@ -1,3 +1,4 @@
+import { Battery, BatteryLow, Sun } from 'lucide-react';
 import { PropertyEditor } from './PropertyEditor';
 import { PropertyDisplay } from './PropertyDisplay';
 import { getPropertyName, getPropertyDescriptor, isPropertySettable } from '@/libs/propertyHelper';
@@ -53,6 +54,37 @@ export function PropertyRow({
   if (device.blindName && classCode === '0260' && epc === 'F5' && isSettable) {
     return <PropertyEditor device={device} epc={epc} currentValue={value} descriptor={propertyDescriptor}
       onPropertyChange={onPropertyChange} isConnected={isConnected} isCompact={isCompact} />;
+  }
+
+  if (isCompact && device.blindName && classCode === '0260' && value.number != null) {
+    const level = value.number;
+    if (epc === 'F3') {
+      return (
+        <div className="flex items-center gap-2 py-1 text-xs font-medium">
+          <Sun aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>{propertyName}</span>
+          <meter className="sr-only" aria-label={propertyName} min={0} max={15} value={level} />
+          <div aria-hidden="true" className="flex min-w-12 flex-1 gap-0.5">
+            {Array.from({ length: 15 }, (_, i) => (
+              <span key={i} className={`h-2 flex-1 rounded-sm ${i < level ? 'bg-amber-500' : 'bg-muted-foreground/20'}`} />
+            ))}
+          </div>
+          <span className="text-sm font-semibold tabular-nums">{level}</span>
+        </div>
+      );
+    }
+    if (epc === 'F2') {
+      const low = level <= 20;
+      const Icon = low ? BatteryLow : Battery;
+      return (
+        <div className={`flex items-center justify-end gap-1 pt-1 text-xs tabular-nums ${low ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
+          <Icon aria-hidden="true" className="size-4" />
+          <span>{propertyName}</span>
+          <span>{level}%</span>
+          {low && <span>{currentLang === 'ja' ? '残量低下' : 'Low battery'}</span>}
+        </div>
+      );
+    }
   }
 
   if (isCompact && isSensor && SensorIconComponent) {
