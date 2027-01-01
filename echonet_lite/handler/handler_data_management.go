@@ -16,7 +16,7 @@ import (
 type DataManagementHandler struct {
 	humidifiers      map[EOJ]*cloudHumidifier
 	sensorUpdates    chan struct{}
-	meterNames       sync.Map // byte instance -> SwitchBot name
+	meterInfo        sync.Map // byte instance -> MeterInfo
 	sensorLocations  *DeviceLocations
 	devices          Devices                     // デバイス情報
 	DeviceAliases    *DeviceAliases              // デバイスエイリアス

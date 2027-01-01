@@ -44,7 +44,7 @@ func TestCatalog(t *testing.T) {
 		t.Fatal("catalog did not persist")
 	}
 	renamed, err := loaded.Merge([]api.Device{{ID: "aabbccddee02", Type: api.WoIOSensor, Name: "New"}})
-	if err != nil || renamed["AABBCCDDEE02"] != (Meter{1, "New"}) || len(renamed) != 3 || loaded["AABBCCDDEE02"].Name != "Outside" {
+	if err != nil || renamed["AABBCCDDEE02"] != (Meter{Instance: 1, Name: "New"}) || len(renamed) != 3 || loaded["AABBCCDDEE02"].Name != "Outside" {
 		t.Fatal("rename or missing device mishandled")
 	}
 	if _, err := LoadCatalog(file, map[string]int{"aabbccddee01": 1}); err == nil {
@@ -59,11 +59,11 @@ func TestHub2Catalog(t *testing.T) {
 	const id = "AABBCCDDEE02"
 	c := Catalog{"AABBCCDDEE01": {Instance: 1, Name: "Meter"}}
 	next, err := c.Merge([]api.Device{{ID: id, Type: api.Hub2, Name: "Hub"}, {ID: "AABBCCDDEE03", Type: "Hub Mini"}})
-	if err != nil || len(next) != 2 || next[id] != (Meter{Instance: 2, Name: "Hub"}) {
+	if err != nil || len(next) != 2 || next[id] != (Meter{Hub2: true, Instance: 2, Name: "Hub"}) {
 		t.Fatalf("%+v %v", next, err)
 	}
 	renamed, err := next.Merge([]api.Device{{ID: id, Type: api.Hub2, Name: "Room"}})
-	if err != nil || renamed[id] != (Meter{Instance: 2, Name: "Room"}) {
+	if err != nil || renamed[id] != (Meter{Hub2: true, Instance: 2, Name: "Room"}) {
 		t.Fatalf("%+v %v", renamed, err)
 	}
 }

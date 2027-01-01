@@ -2,6 +2,7 @@
 
 export type Device = {
   meterName?: string;
+  isHub2?: boolean;
   cloudName?: string;
   ip: string;
   eoj: string;

@@ -22,6 +22,21 @@ interface StatusItem {
   colorClass: string;
 }
 
+function roomHubHumidity(device: Device, devices: Record<string, Device>) {
+  const room = device.properties['81']?.string;
+  if (!room || ['unspecified', 'undetermined', 'unknown'].includes(room)) return;
+  const hubs = Object.values(devices).filter(d =>
+    d.isHub2 && !d.isOffline && d.eoj.startsWith('0012:') && d.properties['81']?.string === room);
+  if (hubs.length !== 1) return;
+  const humidity = hubs[0].properties.E0?.number;
+  if (humidity !== undefined && humidity >= 0 && humidity <= 100) return humidity;
+}
+
+const shortModes: Record<string, [string, string]> = {
+  level3: ['Lv3', 'Lv3'], humidity: ['指定', 'Target'], sleep: ['睡眠', 'Sleep'],
+  drying: ['乾燥', 'Dry'], autoMode: ['自動', 'Auto'],
+};
+
 interface DashboardCardProps {
   device: Device;
   onPropertyChange: (target: string, epc: string, value: { string: string }) => Promise<void>;
@@ -78,6 +93,21 @@ export function DashboardCard({
     })
     .filter((v): v is StatusItem => v !== null);
 
+  const cloudHumidifier = classCode === '0139' && !!device.cloudName;
+  const humidity = cloudHumidifier && !device.isOffline ? roomHubHumidity(device, devices) : undefined;
+  const source = humidity === undefined ? '' : (getCurrentLocale() === 'ja' ? '湿度は同室のHub 2' : 'Humidity from Hub 2 in this room');
+  if (cloudHumidifier) {
+    if (humidity !== undefined) {
+      statusItems.push({ value: `${humidity}%`, colorClass: 'text-muted-foreground' });
+    }
+    const level = device.properties.C1;
+    const native = device.properties.F0?.string;
+    const mode = level?.string
+      ? formatPropertyValue(level, getPropertyDescriptor('C1', propertyDescriptions, classCode))
+      : native && shortModes[native]?.[getCurrentLocale() === 'ja' ? 0 : 1];
+    if (mode) statusItems.push({ value: mode, colorClass: 'text-muted-foreground' });
+  }
+
   // Determine card styling based on device status
   const isOperational = operationStatus?.string === 'on';
   const isOffline = device.isOffline || false;
@@ -97,6 +127,9 @@ export function DashboardCard({
     return value ? `${texts.fault}: ${value}` : texts.fault;
   };
   const alertText = isOffline ? texts.offline : isFaulty ? getFaultText() : null;
+
+  const summary = cloudHumidifier && !isOffline ? [source, ...statusItems.map(item => item.value)] : [];
+  const buttonName = [deviceName, ...summary, cloudNotice].filter(Boolean).join(', ');
 
   // 押した瞬間にスイッチを切り替え、確定までロックする
   const powerChange = usePendingPropertyChange(
@@ -128,7 +161,7 @@ export function DashboardCard({
               className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer text-left rounded-sm -m-1 p-1 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={onToggleExpand}
               aria-expanded={isExpanded}
-              aria-label={`${deviceName}${cloudNotice ? `, ${cloudNotice}` : ''}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
+              aria-label={`${buttonName}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
               data-testid={`dashboard-card-expandable-${device.ip}-${device.eoj}`}
             >
               <DeviceIcon device={device} classCode={classCode} className="flex-shrink-0" />
@@ -146,7 +179,7 @@ export function DashboardCard({
                     <Unplug className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
                     <span>{texts.offline}</span>
                   </span>
-                ) : device.cloudName ? (
+                ) : device.cloudName && !statusItems.length ? (
                   <span title={cloudNotice}>
                     {deviceName}
                   </span>
@@ -165,6 +198,7 @@ export function DashboardCard({
           </TooltipTrigger>
           <TooltipContent>
             <p>{deviceName}</p>
+            {source && <p>{source}</p>}
             {cloudNotice && <p>{cloudNotice}</p>}
             {alertText && <p>{alertText}</p>}
           </TooltipContent>

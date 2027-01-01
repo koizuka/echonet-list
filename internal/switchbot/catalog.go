@@ -18,6 +18,7 @@ import (
 )
 
 type Meter struct {
+	Hub2     bool   `json:"hub2,omitempty"`
 	Instance int    `json:"instance"`
 	Name     string `json:"name"`
 }
@@ -90,6 +91,7 @@ func (c Catalog) Merge(devices []api.Device) (Catalog, error) {
 		taken[m.Instance] = true
 	}
 	names := map[string]string{}
+	hubs := map[string]bool{}
 	for _, d := range devices {
 		switch d.Type {
 		case api.Hub2, api.Meter, api.MeterPlus, api.MeterPlusJP, api.MeterPlusUS, api.WoIOSensor, api.MeterPro, api.MeterProCO2, "Outdoor Meter", "Meter Pro", "Meter Pro CO2":
@@ -100,6 +102,7 @@ func (c Catalog) Merge(devices []api.Device) (Catalog, error) {
 		if _, err := NewMeters(map[string]int{id: 1}); err != nil {
 			continue
 		}
+		hubs[id] = d.Type == api.Hub2
 		names[id] = strings.TrimSpace(d.Name)
 	}
 	for _, id := range slices.Sorted(maps.Keys(names)) {
@@ -118,6 +121,7 @@ func (c Catalog) Merge(devices []api.Device) (Catalog, error) {
 		if names[id] != "" {
 			m.Name = names[id]
 		}
+		m.Hub2 = hubs[id]
 		next[id] = m
 	}
 	return next, nil
