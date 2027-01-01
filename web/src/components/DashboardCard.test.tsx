@@ -83,7 +83,7 @@ describe('DashboardCard', () => {
     });
   });
 
-  it.each(['same', 'other', 'offline', 'ambiguous', 'meter', 'unspecified'])('uses only a unique room Hub 2 (%s)', scenario => {
+  it.each(['same', 'extraOffline', 'other', 'offline', 'ambiguous', 'meter', 'unspecified'])('uses only a unique room Hub 2 (%s)', scenario => {
     vi.mocked(getCurrentLocale).mockReturnValue('ja');
     const room = scenario === 'unspecified' ? 'unspecified' : 'living2';
     const humidifier = createDevice({ cloudName: 'Mist', eoj: '0139:1' });
@@ -92,20 +92,22 @@ describe('DashboardCard', () => {
     const hub = createDevice({ eoj: '0012:1', isHub2: scenario !== 'meter', isOffline: scenario === 'offline',
       properties: { '81': { string: scenario === 'other' ? 'room2' : room }, E0: { number: 42 } } });
     const devices: Record<string, Device> = { hub };
+    if (scenario === 'extraOffline') devices.old = { ...hub, eoj: '0012:3', isOffline: true };
     if (scenario === 'ambiguous') devices.second = { ...hub, eoj: '0012:2' };
     renderWithTooltip(<DashboardCard device={humidifier} devices={devices} aliases={{}}
       onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
-    expect(screen.queryByText('42%') !== null).toBe(scenario === 'same');
+    expect(screen.queryByText('42%') !== null).toBe(scenario === 'same' || scenario === 'extraOffline');
     expect(screen.getByText('指定')).toBeInTheDocument();
     expect(screen.getByRole('switch')).toBeInTheDocument();
   });
 
   it('prefers the reported strength when the humidifier is off', () => {
     const device = createDevice({ cloudName: 'Mist', eoj: '0139:1',
-      properties: { '80': { string: 'off' }, C1: { string: 'high' }, F0: { string: 'level4' } } });
+      properties: { '80': { string: 'off' }, C1: { string: 'high' }, F0: { string: 'sleep' } } });
     renderWithTooltip(<DashboardCard device={device} devices={{}} aliases={{}}
       onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
     expect(screen.getByText('high')).toBeInTheDocument();
+    expect(screen.queryByText('Sleep')).toBeNull();
   });
 
   it.each([true, false])('shows the cloud power switch only with a status (offline: %s)', isOffline => {

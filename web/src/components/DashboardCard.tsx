@@ -26,8 +26,8 @@ function roomHubHumidity(device: Device, devices: Record<string, Device>) {
   const room = device.properties['81']?.string;
   if (!room || ['unspecified', 'undetermined', 'unknown'].includes(room)) return;
   const hubs = Object.values(devices).filter(d =>
-    d.isHub2 && d.eoj.startsWith('0012:') && d.properties['81']?.string === room);
-  if (hubs.length !== 1 || hubs[0].isOffline) return;
+    d.isHub2 && !d.isOffline && d.eoj.startsWith('0012:') && d.properties['81']?.string === room);
+  if (hubs.length !== 1) return;
   const humidity = hubs[0].properties.E0?.number;
   if (humidity !== undefined && humidity >= 0 && humidity <= 100) return humidity;
 }
