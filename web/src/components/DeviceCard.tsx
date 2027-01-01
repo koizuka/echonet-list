@@ -132,6 +132,7 @@ export function DeviceCard({
   // Get primary properties in sorted order (Operation Status first)
   const nativeMode = device.cloudName && classCode === '0139' && device.properties.F0?.string && isPropertySettable('F0', device);
   const primaryProps = getSortedPrimaryProperties(device).filter(([epc, value]) => {
+    if (device.blindName) return epc !== '80' && (epc !== 'F1' || value.number != null);
     if (!device.cloudName) return true;
     if (epc === 'C1') return !nativeMode;
     if (epc === 'C0') {
@@ -166,7 +167,7 @@ export function DeviceCard({
             <div className="flex items-center gap-2">
               <DeviceIcon device={device} classCode={classCode} />
               <CardTitle className="text-sm font-semibold truncate" data-testid="device-title">
-                {aliasInfo.aliasName || device.meterName || device.cloudName || device.name}
+                {aliasInfo.aliasName || device.meterName || device.blindName || device.cloudName || device.name}
               </CardTitle>
               {/* Multiple alias indicator in compact mode */}
               {!isExpanded && deviceAliasesInfo.aliases.length > 1 && (
@@ -220,7 +221,7 @@ export function DeviceCard({
                 <RefreshCw className={`h-3 w-3 ${isUpdating ? 'animate-spin' : ''}`} />
               </Button>
             )}
-            {device.isOffline && !device.meterName && !device.cloudName && onDeleteDevice && (
+            {device.isOffline && !device.meterName && !device.blindName && !device.cloudName && onDeleteDevice && (
               <>
                 <Button
                   variant="ghost"
@@ -262,9 +263,9 @@ export function DeviceCard({
             </Button>
           </div>
         </div>
-        {isExpanded && (device.meterName || device.cloudName) && (
+        {isExpanded && (device.meterName || device.blindName || device.cloudName) && (
           <Badge variant="secondary" className="self-start gap-1 font-medium">
-            {device.meterName ? (
+            {device.meterName || device.blindName ? (
               <><Bluetooth className="size-3.5" aria-hidden="true" />{texts.switchBotBLE}</>
             ) : (
               <><Cloud className="size-3.5" aria-hidden="true" />{texts.switchBotCloud}{hasBLE && ' + BLE'}</>
@@ -363,7 +364,7 @@ export function DeviceCard({
                     onPropertyChange={onPropertyChange}
                     propertyDescriptions={propertyDescriptions}
                     classCode={classCode}
-                    isConnected={isConnected && (!device.isOffline || (!!(device.meterName || device.cloudName) && epc === '81'))}
+                    isConnected={isConnected && (!device.isOffline || (!!(device.meterName || device.blindName || device.cloudName) && epc === '81'))}
                     allDevices={devices}
                     aliases={aliases}
                     getDeviceClassCode={getDeviceClassCode}

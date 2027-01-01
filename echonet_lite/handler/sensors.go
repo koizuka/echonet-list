@@ -57,6 +57,10 @@ func sensorProperties(set, announce PropertyMap, extra ...Property) Properties {
 // RegisterSensors rebuilds local metadata without running network discovery
 // hooks or recording constant metadata as measurement changes.
 func (d *DataManagementHandler) RegisterSensors(instances []byte) {
+	d.RegisterCatalog(instances, nil)
+}
+
+func (d *DataManagementHandler) RegisterCatalog(instances, blinds []byte) {
 	ip := net.ParseIP(sensorNodeAddress)
 	node := IPAndEOJ{IP: ip, EOJ: echonet_lite.NodeProfileObject}
 
@@ -70,6 +74,10 @@ func (d *DataManagementHandler) RegisterSensors(instances []byte) {
 	for _, eoj := range slices.Sorted(maps.Keys(d.humidifiers)) {
 		list = append(list, eoj)
 	}
+	slices.Sort(blinds)
+	for _, n := range blinds {
+		list = append(list, blindDevice(n).EOJ)
+	}
 	// D6 reports the total count but carries at most 84 EOJs. D5 is announcement-only.
 	short := list[:min(len(list), 84)]
 	edt := short.EDT()
@@ -78,6 +86,10 @@ func (d *DataManagementHandler) RegisterSensors(instances []byte) {
 	classes := []byte{2, 0, 0x11, 0, 0x12}
 	if len(instances) == 0 {
 		classes = []byte{0}
+	}
+	if len(blinds) > 0 {
+		classes[0]++
+		classes = append(classes, 2, 0x60)
 	}
 	if len(d.humidifiers) > 0 {
 		classes[0]++
@@ -91,6 +103,9 @@ func (d *DataManagementHandler) RegisterSensors(instances []byte) {
 		Property{EPC: echonet_lite.EPC_NPO_SelfNodeInstanceListS, EDT: edt})
 	now := time.Now()
 	d.devices.RegisterProperties(node, props, now)
+	for _, n := range blinds {
+		d.registerBlind(n, now)
+	}
 	for _, n := range instances {
 		pair := sensorPair(n)
 		location := []byte{0}
@@ -190,7 +205,7 @@ func (h *CommunicationHandler) setSensorLocation(dev IPAndEOJ, props Properties)
 	}
 	sensors := sensorPair(byte(dev.EOJ.InstanceCode()))
 	pair := sensors[:]
-	if dev.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode {
+	if dev.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode || dev.EOJ.ClassCode() == echonet_lite.Blind_ClassCode {
 		pair = []IPAndEOJ{dev}
 	}
 	defer l.lockDevice(pair[0])()

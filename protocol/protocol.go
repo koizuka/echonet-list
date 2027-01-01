@@ -152,6 +152,7 @@ type Message struct {
 type Device struct {
 	CloudName  string                  `json:"cloudName,omitempty"`
 	IsHub2     bool                    `json:"isHub2,omitempty"`
+	BlindName  string                  `json:"blindName,omitempty"`
 	MeterName  string                  `json:"meterName,omitempty"`
 	IP         string                  `json:"ip"`
 	EOJ        string                  `json:"eoj"`

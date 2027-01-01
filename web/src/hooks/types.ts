@@ -1,6 +1,7 @@
 // ECHONET WebSocket Protocol Types
 
 export type Device = {
+  blindName?: string;
   meterName?: string;
   isHub2?: boolean;
   cloudName?: string;

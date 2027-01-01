@@ -58,7 +58,22 @@ func humidifierReading(m []byte) *HumidifierReading {
 	return v
 }
 
+type BlindReading struct {
+	Position, Light, Battery byte
+	Moving, Calibrated       bool
+}
+
+// SwitchBotAPI-BLE devicetypes/blindtilt.md: manufacturer offset 8
+// (after the company ID) carries motion in bit 7 and tilt in bits 6..0.
+func blindReading(battery byte, m []byte) *BlindReading {
+	if len(m) < 10 || m[8]&127 > 100 || battery > 100 {
+		return nil
+	}
+	return &BlindReading{Position: m[8] & 127, Light: m[9] >> 4, Battery: battery, Moving: m[8]&128 != 0, Calibrated: m[7]&1 != 0}
+}
+
 type Sample struct {
+	Blind    *BlindReading
 	Instance byte
 	Reading
 	Humidifier *HumidifierReading
@@ -67,16 +82,20 @@ type Sample struct {
 // Receiver swaps immutable address maps without interrupting discovery.
 type Receiver struct {
 	meters atomic.Pointer[Meters]
+	blinds atomic.Pointer[map[byte]bool]
 	// Immutable after startup, separate from the dynamically refreshed meters.
 	Humidifiers Meters
 }
 
 func (r *Receiver) Configure(m Meters) { r.meters.Store(&m) }
 
-// Watch keeps the controller running across BlueZ restarts. Only the device
-// type is retained between signals, never measurement bytes from a past event.
+func (r *Receiver) ConfigureBlinds(b map[byte]bool) { r.blinds.Store(&b) }
+
+// Watch keeps the controller running across BlueZ restarts. Blind battery arrives with the model
+// in service data. Only fresh manufacturer data can advance position.
 func (r *Receiver) Watch(ctx context.Context, out chan<- Sample) {
 	for ctx.Err() == nil {
+		batteries := map[byte]byte{}
 		models := map[byte]string{}
 		humidifierModels := map[byte]bool{}
 		err := discover(ctx, func() {}, 0, func(ev *dbus.Signal) {
@@ -102,6 +121,23 @@ func (r *Receiver) Watch(ctx context.Context, out chan<- Sample) {
 				return
 			}
 			s, manufacturer := advertisement(p)
+			if b := r.blinds.Load(); b != nil && (*b)[n] {
+				if len(s) > 0 {
+					delete(batteries, n)
+					if len(s) >= 3 && (s[0]&127 == 'x' || s[0]&127 == 'X') {
+						batteries[n] = s[2] & 127
+					}
+				}
+				if battery, ok := batteries[n]; ok {
+					if v := blindReading(battery, manufacturer); v != nil {
+						select {
+						case out <- Sample{Instance: n, Blind: v}:
+						case <-ctx.Done():
+						}
+					}
+				}
+				return
+			}
 			if len(s) > 0 {
 				models[n] = meterModel(s)
 			}
