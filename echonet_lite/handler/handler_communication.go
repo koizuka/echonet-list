@@ -341,7 +341,8 @@ func (h *CommunicationHandler) onInfMessage(ip net.IP, msg *echonet_lite.ECHONET
 					slog.Warn("InstanceListNotificationのデコードに失敗", "EDT", p.EDT)
 					return nil // 処理は継続
 				}
-				return h.onInstanceList(ip, echonet_lite.InstanceList(*iln), true)
+				// D5 counts only this notification, which can be one of several chunks.
+				return h.onInstanceList(ip, echonet_lite.InstanceList(*iln), false)
 			default:
 				slog.Info("未処理のEPC", "EPC", p.EPC)
 			}

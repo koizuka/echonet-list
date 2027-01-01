@@ -178,6 +178,13 @@ func TestMeterSnapshot(t *testing.T) {
 	if err := c.onSelfNodeInstanceListS(node, true, *p); err != nil || tracker.removed != 0 || tracker.registered != 85 {
 		t.Fatalf("partial update: %v removed=%d registered=%d", err, tracker.removed, tracker.registered)
 	}
+	chunk := echonet_lite.InstanceList{sensorPair(1)[0].EOJ}
+	if err := c.onInstanceList(node.IP, chunk, false); err != nil || tracker.removed != 0 || tracker.registered != 87 {
+		t.Fatal("D5 chunk must only register listed devices and profile")
+	}
+	if err := c.onSelfNodeInstanceListS(node, true, Property{EPC: 0xd6, EDT: chunk.EDT()}); err != nil || tracker.removed != 85 {
+		t.Fatalf("complete D6: %v removed=%d", err, tracker.removed)
+	}
 	d.UpdateSensors(1, 210, 40)
 	frozen := d.devices.Filter(FilterCriteria{})
 	d.UpdateSensors(1, 250, 45)
