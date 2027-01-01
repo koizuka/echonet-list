@@ -1,3 +1,4 @@
+import { BlindControl } from './PropertyEditControls/BlindControl';
 import { EvaporativeModeControl } from './PropertyEditControls/EvaporativeModeControl';
 import { useState } from 'react';
 import { usePendingPropertyChange } from '@/hooks/usePendingPropertyChange';
@@ -209,6 +210,11 @@ export function PropertyEditor({
 
   // Render appropriate control based on type
   const renderPropertyControl = () => {
+    if (device.blindName && classCode === '0260' && epc === 'F5' && isPropertySettable(epc, device)) {
+      return <BlindControl name={device.blindName} position={currentValue.number}
+        disabled={!isConnectionActive || !!device.isOffline || device.properties.F4?.string !== 'stopped'}
+        apply={number => onPropertyChange(deviceId, epc, { number })} />;
+    }
     if (device.cloudName && classCode === '0139' && epc === 'F0' && isPropertySettable(epc, device)) {
       const disabled = !isConnectionActive || !!device.isOffline || device.properties['80']?.string !== 'on';
       // Drop an unfinished manual selection if power or connectivity changes.

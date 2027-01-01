@@ -65,9 +65,10 @@ type WeatherConfig struct {
 // Config はアプリケーション全体の設定を表す
 type Config struct {
 	SwitchBot struct {
-		Humidifiers map[string]switchbot.HumidifierConfig `toml:"humidifiers"`
-		Sync        bool                                  `toml:"sync"`
-		Meters      map[string]int                        `toml:"meters"`
+		BlindControls []string                              `toml:"blind_controls"`
+		Humidifiers   map[string]switchbot.HumidifierConfig `toml:"humidifiers"`
+		Sync          bool                                  `toml:"sync"`
+		Meters        map[string]int                        `toml:"meters"`
 	} `toml:"switchbot"`
 	Weather WeatherConfig `toml:"weather"`
 	Debug   bool          `toml:"debug"`

@@ -14,6 +14,7 @@ import (
 
 // DataManagementHandler は、データ管理機能を担当する構造体
 type DataManagementHandler struct {
+	blindControls    map[byte]*blindControl
 	humidifiers      map[EOJ]*cloudHumidifier
 	sensorUpdates    chan struct{}
 	meterInfo        sync.Map // byte instance -> MeterInfo

@@ -100,8 +100,14 @@ location = "living2"
 
 ### ブラインドポール（Blind Tilt）
 
-名前同期を有効にすると、登録されたブラインドポールをローカルの電動ブラインド・日よけクラス（0260）に追加します。温湿度計と共通の台帳で番号を保持します。設置場所（81）だけが編集可能です。電源操作がないためダッシュボードには表示しません。
+名前同期を有効にすると、登録されたブラインドポールをローカルの電動ブラインド・日よけクラス（0260）に追加します。温湿度計と共通の台帳で番号を保持します。既定では設置場所（81）だけが編集可能です。電源操作がないためダッシュボードには表示しません。
 
 [BLE広告](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/blindtilt.md)の位置 p は下向き全閉が0、水平が50、上向き全閉が100です。カードは独自プロパティで向き（F0）、開き具合（F1、2 × min(p, 100 − p) %）、電池残量（F2）、明るさレベル（F3、0〜15）を表示します。未校正時は開き具合を表示しません。詳細には動作状態（F4）も表示します。位置の受信が2分途絶えるとオフラインになります。
 
-これは読み取り専用のローカル表現で、[電動ブラインドの標準操作](https://echonet.jp/wp/wp-content/uploads/pdf/General/Standard/Release/Release_P/Appendix_Release_P.pdf#page=184)（E0）や[クラウドの開閉コマンド](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/curtains-blinds/blind-tilt.md)には対応していません。
+#### 開閉操作を有効にする
+
+名前同期後、台帳に登録済みの機器の物理IDだけを config.toml の `[switchbot]` 内に `blind_controls = ["AABBCCDDEEFF"]` の形式で指定し、サービスを再起動します。名前同期と同じ systemd credential が必要です。未登録や重複の指定は起動時にエラーになります。操作権限を持つクライアントから実機を動かせるので、アクセスできる利用者を確認してください。
+
+カードの「開閉を調整」で下向き全閉・全開・上向き全閉、またはスライダーで2%刻みの開き具合を選び、「適用」で送信します。[標準操作 E0](https://echonet.jp/wp/wp-content/uploads/pdf/General/Standard/Release/Release_P/Appendix_Release_P.pdf#page=184)では全閉の向きを区別できないため、独自の F5 に BLE と同じ位置 p を指定します。[クラウドの setPosition](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/curtains-blinds/blind-tilt.md) には向きと開き具合をまとめて送ります。
+
+直近15秒以内に校正済み・停止中の広告を受信した場合だけ操作できます。指定位置での停止を BLE で確認するまで最大25秒待ちます。タイムアウト後も動作する可能性があるため自動再送せず、再操作の前に実機の状態を確認してください。
