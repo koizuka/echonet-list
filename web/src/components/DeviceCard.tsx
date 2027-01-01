@@ -265,7 +265,9 @@ export function DeviceCard({
         </div>
         {isExpanded && (device.meterName || device.blindName || device.cloudName) && (
           <Badge variant="secondary" className="self-start gap-1 font-medium">
-            {device.meterName || device.blindName ? (
+            {device.blindName && isPropertySettable('F5', device) ? (
+              <><Cloud className="size-3.5" aria-hidden="true" />{texts.switchBotCloud} + BLE</>
+            ) : device.meterName || device.blindName ? (
               <><Bluetooth className="size-3.5" aria-hidden="true" />{texts.switchBotBLE}</>
             ) : (
               <><Cloud className="size-3.5" aria-hidden="true" />{texts.switchBotCloud}{hasBLE && ' + BLE'}</>

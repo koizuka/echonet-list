@@ -7,6 +7,8 @@ import (
 	"echonet-list/echonet_lite/network"
 	"echonet-list/internal/switchbot"
 	"fmt"
+	"os"
+	"path/filepath"
 )
 
 type Server struct {
@@ -49,6 +51,7 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 
 	var humidifiers map[byte]handler.Humidifier
 	var humidifierBLE switchbot.Meters
+	var controls map[byte]*switchbot.Blind
 	var catalog switchbot.Catalog
 	var syncNames bool
 	if cfg != nil {
@@ -67,12 +70,19 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 		}
 		syncNames = cfg.SwitchBot.Sync
 		path := ""
-		if syncNames {
+		if syncNames || len(cfg.SwitchBot.BlindControls) > 0 {
 			path = catalogFile
 		}
 		catalog, err = switchbot.LoadCatalog(path, cfg.SwitchBot.Meters)
 		if err == nil {
 			err = validateMeterAddresses(catalog, humidifierBLE)
+		}
+		if err == nil && len(cfg.SwitchBot.BlindControls) > 0 {
+			dir := os.Getenv("CREDENTIALS_DIRECTORY")
+			if dir == "" {
+				return nil, fmt.Errorf("SwitchBot blinds require a systemd credential")
+			}
+			controls, err = catalog.Controls(filepath.Join(dir, "switchbot.toml"), cfg.SwitchBot.BlindControls)
 		}
 		if err != nil {
 			return nil, err
@@ -87,6 +97,9 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 	// メインループの開始
 	if len(humidifiers) > 0 {
 		liteHandler.ConfigureHumidifiers(humidifiers)
+	}
+	for n, b := range controls {
+		liteHandler.GetDataManagementHandler().ConfigureBlind(n, b.SetPosition)
 	}
 	liteHandler.StartMainLoop()
 

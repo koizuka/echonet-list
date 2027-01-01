@@ -10,6 +10,7 @@ func (PropertyRegistry) Blind() PropertyTable {
 			0xf1: {Name: "Slat opening", NameTranslations: map[string]string{"ja": "開き具合"}, Decoder: NumberDesc{Min: 0, Max: 100, Unit: "%"}},
 			0xf2: {Name: "Battery", NameTranslations: map[string]string{"ja": "電池残量"}, Decoder: NumberDesc{Min: 0, Max: 100, Unit: "%"}},
 			0xf3: {Name: "Light level", NameTranslations: map[string]string{"ja": "明るさレベル"}, Decoder: NumberDesc{Min: 0, Max: 15}},
+			0xf5: {Name: "Tilt control", NameTranslations: map[string]string{"ja": "開閉操作"}, Decoder: NumberDesc{Min: 0, Max: 100}},
 			0xf4: {Name: "Motion", NameTranslations: map[string]string{"ja": "動作状態"}, Aliases: map[string][]byte{"moving": {1}, "stopped": {0}}, AliasTranslations: map[string]map[string]string{"ja": {"moving": "動作中", "stopped": "停止中"}}},
 		}}
 }

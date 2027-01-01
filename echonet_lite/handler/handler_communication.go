@@ -677,6 +677,9 @@ func (h *CommunicationHandler) SetProperties(device IPAndEOJ, properties Propert
 		if device.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode {
 			return h.setHumidifier(device, properties)
 		}
+		if device.EOJ.ClassCode() == echonet_lite.Blind_ClassCode && len(properties) == 1 && properties[0].EPC == 0xf5 {
+			return h.setBlind(device, properties[0])
+		}
 		return h.setSensorLocation(device, properties)
 	}
 	if _, ok := properties.FindEPC(echonet_lite.EPCInstallationLocation); ok && h.deviceLocations != nil {

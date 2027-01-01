@@ -1,11 +1,14 @@
 package handler
 
 import (
+	"context"
 	"echonet-list/echonet_lite"
 	"echonet-list/internal/switchbot"
+	"errors"
 	"fmt"
 	"net"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -27,9 +30,7 @@ func (d *DataManagementHandler) BlindName(dev IPAndEOJ) string {
 
 func (d *DataManagementHandler) registerBlind(n byte, now time.Time) {
 	dev := blindDevice(n)
-	if d.IsKnownDevice(dev) {
-		return
-	}
+	known := d.IsKnownDevice(dev)
 	location := []byte{0}
 	if l := d.sensorLocations; l != nil {
 		l.mu.Lock()
@@ -38,9 +39,24 @@ func (d *DataManagementHandler) registerBlind(n byte, now time.Time) {
 		}
 		l.mu.Unlock()
 	}
-	props := sensorProperties(PropertyMap{0x81: {}}, PropertyMap{0x80: {}, 0x81: {}, 0x88: {}},
-		Property{EPC: 0x81, EDT: location}, Property{EPC: 0x82, EDT: []byte{0, 0, 'R', 3}}, Property{EPC: 0x88, EDT: []byte{0x42}},
-		Property{EPC: 0xf0}, Property{EPC: 0xf1}, Property{EPC: 0xf2}, Property{EPC: 0xf3}, Property{EPC: 0xf4})
+	set := PropertyMap{0x81: {}}
+	extra := Properties{
+		{EPC: 0x81, EDT: location}, {EPC: 0x82, EDT: []byte{0, 0, 'R', 3}}, {EPC: 0x88, EDT: []byte{0x42}},
+		{EPC: 0xf0}, {EPC: 0xf1}, {EPC: 0xf2}, {EPC: 0xf3}, {EPC: 0xf4}}
+	if d.blindControls[n] != nil {
+		set.Set(0xf5)
+		extra = append(extra, Property{EPC: 0xf5})
+	}
+	props := sensorProperties(set, PropertyMap{0x80: {}, 0x81: {}, 0x88: {}}, extra...)
+	if known {
+		// Refresh permissions without changing location, readings or availability.
+		for _, p := range props {
+			if p.EPC == 0x9e || p.EPC == 0x9f {
+				d.devices.RegisterProperties(dev, Properties{p}, now)
+			}
+		}
+		return
+	}
 	d.devices.RegisterProperties(dev, props, now)
 	d.SetOffline(dev, true)
 }
@@ -65,7 +81,87 @@ func (d *DataManagementHandler) UpdateBlind(n byte, v switchbot.BlindReading) {
 		moving = 1
 	}
 	d.SetOffline(dev, false)
-	d.RegisterProperties(dev, Properties{{EPC: 0xf0, EDT: []byte{direction}}, {EPC: 0xf1, EDT: opening}, {EPC: 0xf2, EDT: []byte{v.Battery}}, {EPC: 0xf3, EDT: []byte{v.Light}}, {EPC: 0xf4, EDT: []byte{moving}}})
+	props := Properties{{EPC: 0xf0, EDT: []byte{direction}}, {EPC: 0xf1, EDT: opening}, {EPC: 0xf2, EDT: []byte{v.Battery}}, {EPC: 0xf3, EDT: []byte{v.Light}}, {EPC: 0xf4, EDT: []byte{moving}}}
+	if b := d.blindControls[n]; b != nil {
+		p := Property{EPC: 0xf5}
+		if v.Calibrated {
+			p.EDT = []byte{v.Position}
+		}
+		props = append(props, p)
+		b.mu.Lock()
+		b.last = v
+		b.at = time.Now()
+		if b.changed != nil {
+			close(b.changed)
+		}
+		b.changed = make(chan struct{})
+		b.mu.Unlock()
+	}
+	d.RegisterProperties(dev, props)
 }
 
 func (d *DataManagementHandler) ExpireBlind(n byte) { d.SetOffline(blindDevice(n), true) }
+
+type blindControl struct {
+	send    func(context.Context, byte) error
+	busy    sync.Mutex
+	mu      sync.Mutex
+	last    switchbot.BlindReading
+	at      time.Time
+	changed chan struct{}
+}
+
+// ConfigureBlind runs before catalog registration and BLE discovery.
+func (d *DataManagementHandler) ConfigureBlind(n byte, send func(context.Context, byte) error) {
+	if d.blindControls == nil {
+		d.blindControls = map[byte]*blindControl{}
+	}
+	d.blindControls[n] = &blindControl{send: send}
+}
+
+func (b *blindControl) snapshot() (switchbot.BlindReading, time.Time, <-chan struct{}) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.last, b.at, b.changed
+}
+
+func (h *CommunicationHandler) setBlind(dev IPAndEOJ, p Property) (DeviceAndProperties, error) {
+	d, ok := h.dataAccessor.(*DataManagementHandler)
+	if !ok || len(p.EDT) != 1 || p.EDT[0] > 100 || !d.HasEPCInPropertyMap(dev, SetPropertyMap, 0xf5) {
+		return DeviceAndProperties{}, errors.New("invalid blind request")
+	}
+	b := d.blindControls[byte(dev.EOJ.InstanceCode())]
+	if b == nil || !b.busy.TryLock() {
+		return DeviceAndProperties{}, errors.New("blind unavailable or busy")
+	}
+	defer b.busy.Unlock()
+	v, at, _ := b.snapshot()
+	if d.IsOffline(dev) || time.Since(at) > 15*time.Second || !v.Calibrated || v.Moving {
+		return DeviceAndProperties{}, errors.New("blind requires a recent stationary calibrated reading")
+	}
+	target := p.EDT[0]
+	result := DeviceAndProperties{Device: dev, Properties: Properties{p}}
+	if v.Position == target {
+		return result, nil
+	}
+	ctx, cancel := context.WithTimeout(h.ctx, 25*time.Second)
+	defer cancel()
+	post, stop := context.WithTimeout(ctx, 5*time.Second)
+	// A timed out POST may still move the blind. Never retry it.
+	err := b.send(post, target)
+	stop()
+	for {
+		current, seen, changed := b.snapshot()
+		if seen.After(at) && current.Calibrated && !current.Moving && current.Position == target {
+			return result, nil
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			if err != nil {
+				return DeviceAndProperties{}, err
+			}
+			return DeviceAndProperties{}, switchbot.ErrDifferentState
+		}
+	}
+}
