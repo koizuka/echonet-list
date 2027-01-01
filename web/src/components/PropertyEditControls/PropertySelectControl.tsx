@@ -16,6 +16,7 @@ const messages = {
 
 interface PropertySelectControlProps {
   value: string;
+  currentLabel?: string;
   aliases: Record<string, string>;
   aliasTranslations?: AliasTranslations;
   onChange: (value: string) => void;
@@ -30,7 +31,8 @@ interface PropertySelectControlProps {
 }
 
 export function PropertySelectControl({ 
-  value, 
+  value,
+  currentLabel,
   aliases, 
   aliasTranslations,
   onChange, 
@@ -62,9 +64,9 @@ export function PropertySelectControl({
       onValueChange={onChange}
       disabled={disabled || pending}
     >
-      <SelectTrigger className="h-7 w-[120px]" data-testid={testId}>
+      <SelectTrigger className={currentLabel ? "h-7 w-auto min-w-[120px] gap-2" : "h-7 w-[120px]"} data-testid={testId}>
         {/* Radix renders `placeholder` (not children) while the value is empty */}
-        <SelectValue placeholder={messages[currentLang].placeholder}>
+        <SelectValue placeholder={currentLabel ?? messages[currentLang].placeholder}>
           {value ? getDisplayText(value) : null}
         </SelectValue>
       </SelectTrigger>

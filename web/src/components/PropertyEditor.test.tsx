@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { getCurrentLocale } from '@/libs/languageHelper';
 import { PropertyEditor } from './PropertyEditor';
 import type { Device, PropertyDescriptor, PropertyDescriptionData } from '@/hooks/types';
 
@@ -7,6 +8,26 @@ import type { Device, PropertyDescriptor, PropertyDescriptionData } from '@/hook
 vi.mock('@/libs/languageHelper', () => ({
   getCurrentLocale: vi.fn(() => 'en')
 }));
+
+async function withSelectDOM(run: () => Promise<void>) {
+  // Radix Select が使う DOM API は jsdom に無いので、この操作の間だけ補う
+  const proto = Element.prototype;
+  const stubs = { scrollIntoView: () => {}, hasPointerCapture: () => false, releasePointerCapture: () => {} };
+  // 元の記述子を覚えておき、元々無かったものは後で削除する（undefined を書き戻さない）
+  const originals = Object.keys(stubs).map(k => [k, Object.getOwnPropertyDescriptor(proto, k)] as const);
+  Object.assign(proto, stubs);
+  try {
+    await run();
+  } finally {
+    for (const [key, descriptor] of originals) {
+      if (descriptor) {
+        Object.defineProperty(proto, key, descriptor);
+      } else {
+        delete (proto as unknown as Record<string, unknown>)[key];
+      }
+    }
+  }
+}
 
 describe('PropertyEditor', () => {
   const mockDevice: Device = {
@@ -40,7 +61,36 @@ describe('PropertyEditor', () => {
   const mockOnPropertyChange = vi.fn();
 
   beforeEach(() => {
+    vi.mocked(getCurrentLocale).mockReturnValue('en');
     mockOnPropertyChange.mockClear();
+  });
+
+  it.each(['ja', 'en'] as const)('shows native mode without making it a level option (%s)', async lang => {
+    vi.mocked(getCurrentLocale).mockReturnValue(lang);
+    const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
+      '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(1, 0xc1)) }, F0: { string: 'sleep' },
+    } };
+    const props = {
+      device, epc: 'C1', onPropertyChange: mockOnPropertyChange,
+      descriptor: { description: 'Level', aliases: { auto: 'cA==', high: 'Mw==', medium: 'Mg==', low: 'MQ==' } },
+      propertyDescriptions: { '0139': { classCode: '0139', properties: {
+        F0: { description: 'Mode', aliasTranslations: { sleep: 'おやすみ' } },
+      } } },
+    };
+    const { rerender } = render(<PropertyEditor {...props} currentValue={{}} />);
+    const trigger = screen.getByTestId('alias-select-trigger-C1');
+    expect(trigger).toHaveTextContent(lang === 'ja' ? 'おやすみ（現在）' : 'sleep (current)');
+    expect(mockOnPropertyChange).not.toHaveBeenCalled();
+    await withSelectDOM(async () => {
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      const option = await screen.findByTestId('alias-option-low');
+      expect(screen.getAllByRole('option')).toHaveLength(4);
+      expect(screen.queryByTestId('alias-option-sleep')).toBeNull();
+      fireEvent.keyDown(option, { key: 'Enter' });
+    });
+    await waitFor(() => expect(mockOnPropertyChange).toHaveBeenCalledWith('192.168.1.100 0139:1', 'C1', { string: 'low' }));
+    rerender(<PropertyEditor {...props} currentValue={{ string: 'low' }} />);
+    expect(trigger).toHaveTextContent('low');
   });
 
   describe('Properties with only on/off aliases (Switch UI)', () => {
@@ -397,26 +447,12 @@ describe('PropertyEditor', () => {
         />
       );
 
-      // Radix Select が使う DOM API は jsdom に無いので、この操作の間だけ補う
-      const proto = Element.prototype;
-      const stubs = { scrollIntoView: () => {}, hasPointerCapture: () => false, releasePointerCapture: () => {} };
-      // 元の記述子を覚えておき、元々無かったものは後で削除する（undefined を書き戻さない）
-      const originals = Object.keys(stubs).map(k => [k, Object.getOwnPropertyDescriptor(proto, k)] as const);
-      Object.assign(proto, stubs);
-      try {
+      await withSelectDOM(async () => {
         const trigger = screen.getByTestId('alias-select-trigger-81');
         fireEvent.keyDown(trigger, { key: 'Enter' });
         const option = await screen.findByTestId('alias-option-kitchen');
         fireEvent.keyDown(option, { key: 'Enter' });
-      } finally {
-        for (const [key, descriptor] of originals) {
-          if (descriptor) {
-            Object.defineProperty(proto, key, descriptor);
-          } else {
-            delete (proto as unknown as Record<string, unknown>)[key];
-          }
-        }
-      }
+      });
       const trigger = screen.getByTestId('alias-select-trigger-81');
 
       expect(onChange).toHaveBeenCalledWith('192.168.1.100 0130:1', '81', { string: 'kitchen' });
