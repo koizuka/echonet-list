@@ -149,7 +149,9 @@ export function PropertyEditor({
       !device.isOffline && device.properties['80']?.string === 'on' && mode) {
     const native = getPropertyDescriptor('F0', propertyDescriptions ?? {}, classCode, currentLang);
     const label = currentLang === 'ja' ? native?.aliasTranslations?.[mode] ?? mode : mode;
-    currentLabel = currentLang === 'ja' ? `${label}（現在）` : `${label} (current)`;
+    currentLabel = currentLang === 'ja'
+      ? `${label}（${isConnected === false ? '前回取得' : '現在'}）`
+      : `${label} (${isConnected === false ? 'last reported' : 'current'})`;
   }
   const useImmediateSlider = hasNumberDesc && shouldUseImmediateSlider(epc, classCode);
 
@@ -207,7 +209,7 @@ export function PropertyEditor({
   const renderPropertyControl = () => {
     switch (controlType) {
       case 'display':
-        if (currentLabel && isConnected !== false) return <span>{currentLabel}</span>;
+        if (currentLabel) return <span>{currentLabel}</span>;
         return (
           <PropertyDisplay
             currentValue={currentValue}

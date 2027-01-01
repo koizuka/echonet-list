@@ -77,7 +77,10 @@ describe('PropertyEditor', () => {
         F0: { description: 'Mode', aliasTranslations: { sleep: 'おやすみ' } },
       } } },
     };
-    const { rerender } = render(<PropertyEditor {...props} currentValue={{}} />);
+    const { rerender } = render(<PropertyEditor {...props} currentValue={{}} isConnected={false} />);
+    expect(screen.getByText(lang === 'ja' ? 'おやすみ（前回取得）' : 'sleep (last reported)')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    rerender(<PropertyEditor {...props} currentValue={{}} isConnected />);
     const trigger = screen.getByTestId('alias-select-trigger-C1');
     expect(trigger).toHaveTextContent(lang === 'ja' ? 'おやすみ（現在）' : 'sleep (current)');
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
