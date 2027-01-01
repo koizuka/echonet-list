@@ -82,7 +82,7 @@ location = "living2"
 - 操作時は対象 ID・機種と電源状態を再取得する。必要なときだけコマンドを1回送り、状態取得で確認する。コマンドの自動再送はしない。
 - 内部オブジェクト 0139 の電源（80）、設置場所（81）、加湿設定２（C1）を扱う。LAN への公開は行わない。加湿器の報告湿度は測定元を特定できないため B4 として登録しない。過去の履歴は残る。Hub 2 の温湿度は独立した BLE センサとして記録する。ダッシュボードでは、加湿器がオンラインで、同じ設置場所にオンラインの Hub 2 が1台だけあるときにその湿度を運転モードの前に表示する。機種は一覧同期で判定する。「睡眠」はおやすみモードを表す。
 - 従来型の C1 は自動・弱・中・強を auto・34%・67%・100% の噴霧効率に対応させる。
-- 気化式は運転中にローカル拡張 F0 からモードを変更できる。「運転」を選ぶと強さが現れ、強さを決めるまで送信しない。乾燥は表示専用。以下はアプリの操作と [SwitchBot API](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/climate-control/evaporative-humidifier.md) の状態取得を照合した対応。既存の F0 の別名は互換性のため維持する。
+- 気化式は運転中にローカル拡張 F0 からモードを変更できる。「運転」を選ぶと強さが現れ、強さを決めるまで送信しない。乾燥は表示専用。停止後の乾燥中は SwitchBot が電源 ON を報告しても加湿は停止しているため、スイッチは OFF、運転モードは「乾燥」と表示します。以下はアプリの操作と [SwitchBot API](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/climate-control/evaporative-humidifier.md) の状態取得を照合した対応。既存の F0 の別名は互換性のため維持する。
 
 | アプリ | mode | F0 別名 | C1 |
 |---|---|---|---|
@@ -93,6 +93,7 @@ location = "living2"
 | おやすみ | 6 | sleep | — |
 | おまかせ | 5 | humidity | 自動 |
 | のど・肌 | 7 | autoMode | — |
+| 乾燥 | 8 | drying | — |
 
 - 気化式の目標湿度（C0）とタンク水量（C5）は、設定した加湿器の ID と [機種](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE) が一致した BLE 広告から読み取る。目標はおまかせ・おやすみのときのみ表示。タンク水量は [広告の4段階](https://github.com/sblibs/pySwitchbot/blob/main/switchbot/adv_parsers/humidifier.py) を空・少・中・多（40・41・43・45、16進）に対応させ、タンク取り外し時は非表示。タンク水量は読み取り専用。最後の受信から約2分で両方の表示を消す。BLE の受信有無はクラウドのオンライン判定に影響しない。
 - 目標湿度は40～70%の範囲で1%刻み。運転中で BLE とクラウドのモードがおまかせまたはおやすみで一致する場合に限り、C0 を設定できる。送信前にモードを再確認して setMode に現在の mode と targetHumidify を指定する。変更結果は BLE の目標値で確認し、送信は自動で繰り返さない。

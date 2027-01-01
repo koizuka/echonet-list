@@ -101,6 +101,17 @@ describe('DashboardCard', () => {
     expect(screen.getByRole('switch')).toBeInTheDocument();
   });
 
+  it('keeps drying visible with the humidification switch off', () => {
+    vi.mocked(getCurrentLocale).mockReturnValue('ja');
+    const device = createDevice({ cloudName: 'Mist', eoj: '0139:1' });
+    device.properties['80'] = { string: 'off' };
+    device.properties.F0 = { string: 'drying' };
+    renderWithTooltip(<DashboardCard device={device} devices={{}} aliases={{}}
+      onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
+    expect(screen.getByText('乾燥')).toBeInTheDocument();
+    expect(screen.getByRole('switch')).not.toBeChecked();
+  });
+
   it('shows the reported strength on a conventional humidifier', () => {
     const device = createDevice({ cloudName: 'Mist', eoj: '0139:1',
       properties: { '80': { string: 'off' }, C1: { string: 'high' } } });
