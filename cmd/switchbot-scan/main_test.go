@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -34,11 +35,42 @@ func TestDecode(t *testing.T) {
 func TestCollect(t *testing.T) {
 	seen := map[dbus.ObjectPath]props{}
 	path := dbus.ObjectPath(adapter + "/dev_AA_BB_CC_DD_EE_FF")
-	collect(seen, &dbus.Signal{Name: manager + ".InterfacesAdded", Body: []any{path, map[string]props{device: {"RSSI": dbus.MakeVariant(int16(-80))}}}})
-	for _, p := range []dbus.ObjectPath{path, "/org/bluez/hci1/dev_AA"} {
-		collect(seen, &dbus.Signal{Path: p, Name: properties + ".PropertiesChanged", Body: []any{device, props{"ServiceData": dbus.MakeVariant(map[string]dbus.Variant{}), "Name": dbus.MakeVariant("private")}, []string{}}})
+	stats := map[dbus.ObjectPath]timing{}
+	start := time.Unix(0, 0)
+	initial := props{"RSSI": dbus.MakeVariant(int16(-80))}
+	collect(seen, &dbus.Signal{Name: manager + ".InterfacesAdded", Body: []any{path, map[string]props{device: initial}}}, stats, start)
+	if len(stats) != 0 {
+		t.Fatal("RSSI-only update counted")
 	}
-	if len(seen) != 1 || len(seen[path]) != 2 || seen[path]["RSSI"].Value() != int16(-80) || seen[path]["ServiceData"].Value() == nil {
+	data := props{
+		"ServiceData":      dbus.MakeVariant(map[string]dbus.Variant{"0000fd3d-0000-1000-8000-00805f9b34fb": dbus.MakeVariant([]byte{'T'})}),
+		"ManufacturerData": dbus.MakeVariant(map[uint16]dbus.Variant{0x0969: dbus.MakeVariant([]byte{1})}),
+		"Name":             dbus.MakeVariant("private"),
+	}
+	for _, p := range []dbus.ObjectPath{path, "/org/bluez/hci1/dev_AA"} {
+		collect(seen, &dbus.Signal{Path: p, Name: properties + ".PropertiesChanged", Body: []any{device, data, []string{}}}, stats, start.Add(time.Second))
+	}
+	if len(seen) != 1 || len(seen[path]) != 3 || seen[path]["RSSI"].Value() != int16(-80) || seen[path]["Name"].Value() != nil {
 		t.Fatalf("unexpected scan data: %v", seen)
 	}
+	if len(stats) != 1 || stats[path].count != 1 {
+		t.Fatalf("expected one event: %v", stats)
+	}
+}
+
+func TestTiming(t *testing.T) {
+	var sample timing
+	start := time.Unix(0, 0)
+	end := start.Add(30 * time.Second)
+	check := func(want string) {
+		t.Helper()
+		if got := strings.Join(strings.Fields(sample.summary(start, end)), " "); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+	sample.record(start.Add(3 * time.Second))
+	check("1 3.0 - 27.0")
+	sample.record(start.Add(20 * time.Second))
+	sample.record(start.Add(21 * time.Second))
+	check("3 3.0 17.0 9.0")
 }

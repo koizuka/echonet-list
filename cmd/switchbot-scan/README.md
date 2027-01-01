@@ -11,3 +11,18 @@ go run ./cmd/switchbot-scan -duration 60s
 - [SwitchBot の広告仕様](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/meter.md) に従い、温度（℃）、相対湿度（%）、電池残量（%）、RSSI（dBm）を表示する。欠測は `-`。RSSI は平均値ではない。
 - Service Data（FD3D）または Manufacturer Data（0969）がある機器を候補とする。機種を判別できない広告は Unknown。候補数は所有機器の台数を示すものではない。
 - 一覧に出ない場合も圏外とは限らない。受信時間を延ばし、扉の開閉など条件を変えて比較する。
+
+## 受信間隔を調べる
+
+```sh
+go run ./cmd/switchbot-scan -duration 10m
+```
+
+| 列 | 意味 |
+| --- | --- |
+| EVENTS | 対象の広告データを含む BlueZ 通知の数。RSSI だけの更新は除外 |
+| FIRST(s) | スキャン開始から最初の通知までの秒数 |
+| MAX(s) | 隣り合う通知の最大間隔（秒）。1回しか受信していない場合は `-` |
+| TAIL(s) | 最後の通知からスキャン終了までの秒数 |
+
+BlueZ が同じ広告を複数の通知に分けることがある。通知数は無線パケット数や測定値の更新回数とは一致しない。開始前・終了後の受信状況は分からないため、両端の空白は MAX に含めていない。期間中に一度も検出できなかった機器は出力されない。

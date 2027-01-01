@@ -61,6 +61,8 @@ func scan(duration time.Duration, addresses bool) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
 	defer signal.Stop(stop)
+	start := time.Now()
+	stats := map[dbus.ObjectPath]timing{}
 	timer := time.NewTimer(duration)
 	defer timer.Stop()
 	// Only include objects with fresh radio activity, never the entire BlueZ cache.
@@ -76,14 +78,14 @@ loop:
 			if ev == nil {
 				return fmt.Errorf("D-Bus disconnected")
 			}
-			collect(seen, ev)
+			collect(seen, ev, stats, time.Now())
 		}
 	}
-	printResults(seen, addresses)
+	printResults(seen, addresses, stats, start, time.Now())
 	return nil
 }
 
-func collect(seen map[dbus.ObjectPath]props, ev *dbus.Signal) {
+func collect(seen map[dbus.ObjectPath]props, ev *dbus.Signal, stats map[dbus.ObjectPath]timing, now time.Time) {
 	if len(ev.Body) < 2 {
 		return
 	}
@@ -105,6 +107,12 @@ func collect(seen map[dbus.ObjectPath]props, ev *dbus.Signal) {
 	if !strings.HasPrefix(string(path), adapter+"/dev_") {
 		return
 	}
+	data, m := advertisement(p)
+	if len(data) > 0 || len(m) > 0 {
+		t := stats[path]
+		t.record(now)
+		stats[path] = t
+	}
 	if seen[path] == nil {
 		seen[path] = props{}
 	}
@@ -115,13 +123,18 @@ func collect(seen map[dbus.ObjectPath]props, ev *dbus.Signal) {
 	}
 }
 
-func printResults(seen map[dbus.ObjectPath]props, addresses bool) {
+func advertisement(p props) ([]byte, []byte) {
+	services, _ := p["ServiceData"].Value().(map[string]dbus.Variant)
+	manufacturers, _ := p["ManufacturerData"].Value().(map[uint16]dbus.Variant)
+	data, _ := services["0000fd3d-0000-1000-8000-00805f9b34fb"].Value().([]byte)
+	m, _ := manufacturers[0x0969].Value().([]byte)
+	return data, m
+}
+
+func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus.ObjectPath]timing, start, end time.Time) {
 	var rows []string
 	for path, p := range seen {
-		services, _ := p["ServiceData"].Value().(map[string]dbus.Variant)
-		manufacturers, _ := p["ManufacturerData"].Value().(map[uint16]dbus.Variant)
-		data, _ := services["0000fd3d-0000-1000-8000-00805f9b34fb"].Value().([]byte)
-		m, _ := manufacturers[0x0969].Value().([]byte)
+		data, m := advertisement(p)
 		if len(data) == 0 && len(m) == 0 {
 			continue
 		}
@@ -130,13 +143,14 @@ func printResults(seen map[dbus.ObjectPath]props, addresses bool) {
 			rssi = fmt.Sprint(n)
 		}
 		row := fmt.Sprintf("%-34s %s", decode(data, m), rssi)
+		row += stats[path].summary(start, end)
 		if addresses {
 			row += " " + strings.ReplaceAll(strings.TrimPrefix(string(path), adapter+"/dev_"), "_", ":")
 		}
 		rows = append(rows, row)
 	}
 	slices.Sort(rows)
-	fmt.Println("MODEL          °C    RH%   BAT%    RSSI")
+	fmt.Println("MODEL          °C    RH%   BAT%    RSSI   EVENTS  FIRST(s)    MAX(s)   TAIL(s)")
 	for _, row := range rows {
 		fmt.Println(row)
 	}
@@ -173,4 +187,29 @@ func decode(s, m []byte) string {
 		rh = fmt.Sprint(d[2] & 127)
 	}
 	return fmt.Sprintf("%-12s %5s %5s %6s", model, temp, rh, battery)
+}
+
+// timing tracks BlueZ notifications, not individual over-the-air packets.
+type timing struct {
+	count       int
+	first, last time.Time
+	longest     time.Duration
+}
+
+func (t *timing) record(now time.Time) {
+	if t.count == 0 {
+		t.first = now
+	} else {
+		t.longest = max(t.longest, now.Sub(t.last))
+	}
+	t.last = now
+	t.count++
+}
+
+func (t timing) summary(start, end time.Time) string {
+	gap := "-"
+	if t.count >= 2 {
+		gap = fmt.Sprintf("%.1f", t.longest.Seconds())
+	}
+	return fmt.Sprintf(" %8d %9.1f %9s %9.1f", t.count, t.first.Sub(start).Seconds(), gap, end.Sub(t.last).Seconds())
 }
