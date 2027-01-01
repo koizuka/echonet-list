@@ -48,7 +48,7 @@ func NewHumidifiers(credentials string, entries map[string]HumidifierConfig) (ma
 	return result, nil
 }
 
-// HumidifierState contains only reported values. Zero Level means that the
+// HumidifierState.On indicates humidification, excluding post-stop drying. Zero Level means that the
 // current mode has no C1 equivalent. Mode preserves the native evaporative mode.
 type HumidifierState struct {
 	On          bool
@@ -85,6 +85,11 @@ func (h *Humidifier) Read(ctx context.Context) (HumidifierState, error) {
 	}
 	if v.evaporative {
 		v.Mode = evaporativeModes[s.Mode]
+		// SwitchBot still reports power=on while the filter dries after turnOff.
+		// Keep the mode visible, but confirm and expose the humidification switch as off.
+		if v.Mode == 8 {
+			v.On = false
+		}
 		v.Level = map[byte]byte{3: 0x31, 2: 0x32, 1: 0x33, 5: 0x70}[v.Mode]
 	} else if s.IsAuto {
 		v.Level = 0x70

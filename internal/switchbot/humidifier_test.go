@@ -181,3 +181,38 @@ func TestHumidifierDifferentState(t *testing.T) {
 		}
 	})
 }
+
+func TestEvaporativeDryingAfterTurnOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		running := api.DeviceStatus{ID: "a", Type: api.EvaporativeHumidifier, Power: "on"}
+		require.NoError(t, json.Unmarshal([]byte("5"), &running.Mode))
+		drying := running
+		require.NoError(t, json.Unmarshal([]byte("8"), &drying.Mode))
+		c := &fakeCloud{statuses: []api.DeviceStatus{running, running, running, drying}}
+		h := Humidifier{id: "a", client: c}
+		state, err := h.Set(t.Context(), 0x80, 0x31)
+		require.NoError(t, err)
+		require.False(t, state.On)
+		require.Equal(t, byte(8), state.Mode)
+		require.Zero(t, state.Level)
+		require.Len(t, c.commands, 1)
+		require.Equal(t, "turnOff", c.commands[0].Command)
+		// Polling and repeated OFF must not restart or interrupt the drying cycle.
+		polled, err := h.Read(t.Context())
+		require.NoError(t, err)
+		require.Equal(t, state, polled)
+		_, err = h.Set(t.Context(), 0x80, 0x31)
+		require.NoError(t, err)
+		_, err = h.Set(t.Context(), 0xf0, 5)
+		require.ErrorIs(t, err, ErrPowerOff)
+		require.Len(t, c.commands, 1)
+		c.statuses = []api.DeviceStatus{drying, drying, running}
+		c.reads = 0
+		state, err = h.Set(t.Context(), 0x80, 0x30)
+		require.NoError(t, err)
+		require.True(t, state.On)
+		require.Equal(t, byte(5), state.Mode)
+		require.Len(t, c.commands, 2)
+		require.Equal(t, "turnOn", c.commands[1].Command)
+	})
+}
