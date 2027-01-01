@@ -65,6 +65,27 @@ describe('PropertyEditor', () => {
     mockOnPropertyChange.mockClear();
   });
 
+  it.each(['off', 'offline', 'disconnected'])('locks the native mode and discards unfinished manual selection when %s', async reason => {
+    const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
+      '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(1, 0xf0)) },
+    } };
+    const props = { device, epc: 'F0', onPropertyChange: mockOnPropertyChange, currentValue: { string: 'sleep' },
+      descriptor: { description: 'Mode', aliases: { sleep: 'Bg==' } } };
+    const { rerender } = render(<PropertyEditor {...props} isConnected />);
+    await withSelectDOM(async () => {
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+      fireEvent.keyDown(await screen.findByRole('option', { name: 'Manual' }), { key: 'Enter' });
+      expect(screen.getByRole('combobox', { name: 'Level' })).toBeInTheDocument();
+    });
+    const locked = { ...device, isOffline: reason === 'offline', properties: {
+      ...device.properties, '80': { string: reason === 'off' ? 'off' : 'on' },
+    } };
+    rerender(<PropertyEditor {...props} device={locked} isConnected={reason !== 'disconnected'} />);
+    expect(screen.getByRole('combobox')).toBeDisabled();
+    expect(screen.getByRole('combobox')).toHaveTextContent('Sleep');
+    expect(mockOnPropertyChange).not.toHaveBeenCalled();
+  });
+
   it('sends only a confirmed manual level or a native mode, never a target', async () => {
     vi.mocked(getCurrentLocale).mockReturnValue('ja');
     const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
