@@ -296,8 +296,8 @@ describe('locationHelper', () => {
 
   describe('getDevicesForTab', () => {
     const devices = {
-      'device1': createDevice('192.168.1.1', '0130:1'),
-      'device2': createDevice('192.168.1.2', '0290:1'),
+      'device1': createDevice('192.168.1.1', '0130:1', 'on'),
+      'device2': createDevice('192.168.1.2', '0290:1', 'off'),
       'nodeProfile': createNodeProfileDevice('192.168.1.3')
     };
     const aliases: DeviceAlias = {};
@@ -319,7 +319,7 @@ describe('locationHelper', () => {
       expect(dashboardDevices).not.toContain(devices.nodeProfile);
     });
 
-    it('should return all non-NodeProfile devices for "Dashboard" tab', () => {
+    it('should return both power-controllable devices for "Dashboard" tab', () => {
       const dashboardDevices = getDevicesForTab('Dashboard', devices, groups);
 
       expect(dashboardDevices).toHaveLength(2);
@@ -361,12 +361,23 @@ describe('locationHelper', () => {
   });
 
   describe('isDashboardDevice', () => {
-    it('shows a paired meter once, including read-only and offline meters', () => {
-      const meter = { ...createDevice('127.0.0.110', '0011:3', 'on'), meterName: 'Room', properties: {}, isOffline: true };
-      expect(isDashboardDevice(meter)).toBe(true);
-      expect(isDashboardDevice({ ...meter, eoj: '0012:3' })).toBe(false);
-      expect(isDashboardDevice({ ...meter, meterName: undefined, eoj: '0012:3' })).toBe(true);
+    it.each([true, false])('keeps meters in All and room tabs only (offline: %s)', isOffline => {
+      const temp = {
+        ...createDevice('127.0.0.110', '0011:3'), meterName: 'Room', isOffline,
+        properties: {
+          '80': { string: 'on' }, '81': { string: 'living2' },
+          '9E': { EDT: btoa(String.fromCharCode(1, 0x81)) },
+        },
+      };
+      const humidity = { ...temp, eoj: '0012:3' };
+      const devices = { temp, humidity };
+      expect(getDashboardDevicesGroupedByLocation(devices)).toEqual({});
+      expect(getDevicesForTab('Dashboard', devices, {})).toEqual([]);
+      expect(getDevicesForTab('All', devices, {})).toEqual([temp, humidity]);
+      expect(getDevicesForTab('living2', devices, {})).toEqual([temp, humidity]);
+      expect(isDashboardDevice({ ...humidity, meterName: undefined })).toBe(false);
     });
+
     it('should return true for devices with settable operation status', () => {
       const device = createDevice('192.168.1.1', '0130:1', 'on');
       expect(isDashboardDevice(device)).toBe(true);
