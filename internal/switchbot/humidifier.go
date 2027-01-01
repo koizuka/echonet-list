@@ -158,9 +158,14 @@ func (h *Humidifier) Set(ctx context.Context, epc, value byte) (HumidifierState,
 	post, cancel := context.WithTimeout(ctx, 3*time.Second)
 	postErr := h.client.Command(post, h.id, cmd)
 	cancel()
+	delays := []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second}
+	// A successful Humidifier2 mode switch can still report the old mode for several seconds.
+	if before.evaporative && epc != 0x80 {
+		delays = []time.Duration{time.Second, 1500 * time.Millisecond, 2500 * time.Millisecond}
+	}
 	var last *HumidifierState
 readback:
-	for _, delay := range []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second} {
+	for _, delay := range delays {
 		select {
 		case <-ctx.Done():
 			break readback

@@ -145,6 +145,6 @@ func newClient(credentials string) (*api.Client, error) {
 	if _, err := toml.DecodeFile(credentials, &auth); err != nil || auth.OpenToken == "" || auth.SecretKey == "" {
 		return nil, errors.New("SwitchBot credentials unavailable")
 	}
-	client := api.New(auth.OpenToken, auth.SecretKey, api.WithHTTPClient(&http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
+	client := api.New(auth.OpenToken, auth.SecretKey, api.WithHTTPClient(&http.Client{Transport: modeTransport{base: http.DefaultTransport}, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
 	return client, nil
 }
