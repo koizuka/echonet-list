@@ -24,6 +24,11 @@ const createDevice = (eoj: string, properties: Record<string, Partial<PropertyVa
 });
 
 describe('deviceTypeHelper', () => {
+  it.each(['0011', '0012'])('shows measurements for %s on cards and the dashboard', (code) => {
+    expect(getDevicePrimaryProperties(code)).toEqual(['80', 'E0']);
+    expect(getDashboardStatusProperties(code)).toEqual(['E0']);
+  });
+
   describe('getDevicePrimaryProperties', () => {
     it('should return essential properties for unknown device types', () => {
       const properties = getDevicePrimaryProperties('9999'); // Unknown class code

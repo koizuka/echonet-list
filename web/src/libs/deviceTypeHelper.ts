@@ -27,6 +27,8 @@ export const ESSENTIAL_PROPERTIES = ['80'] as const; // Operation Status
  * Value: Array of EPC codes to display in compact view
  */
 export const DEVICE_PRIMARY_PROPERTIES: Record<string, string[]> = {
+  '0011': ['E0'], // Measured temperature
+  '0012': ['E0'], // Measured relative humidity
   // Node Profile (0EF0)
   '0EF0': [
     'D6', // SelfNodeInstanceListS
@@ -163,6 +165,8 @@ export function isNodeProfileDevice(device: { eoj: string }): boolean {
  * Each device type can have one or more status properties to display (temperature, mode, etc.)
  */
 export const DEVICE_DASHBOARD_PROPERTIES: Record<string, string[]> = {
+  '0011': ['E0'], // Measured temperature
+  '0012': ['E0'], // Measured relative humidity
   // Home Air Conditioner (0130) - Room temperature + Operation mode
   '0130': ['BB', 'B0'],
 

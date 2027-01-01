@@ -5,10 +5,12 @@ import (
 	"echonet-list/config"
 	"echonet-list/echonet_lite/handler"
 	"echonet-list/echonet_lite/network"
+	"echonet-list/internal/switchbot"
 	"fmt"
 )
 
 type Server struct {
+	stopMeters  func()
 	ctx         context.Context
 	liteHandler *handler.ECHONETLiteHandler
 }
@@ -45,6 +47,14 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 		}
 	}
 
+	var meters switchbot.Meters
+	if cfg != nil {
+		var err error
+		meters, err = switchbot.NewMeters(cfg.SwitchBot.Meters)
+		if err != nil {
+			return nil, err
+		}
+	}
 	// ECHONETLiteHandlerの作成
 	liteHandler, err := handler.NewECHONETLiteHandler(ctx, options)
 	if err != nil {
@@ -83,13 +93,21 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 		_ = liteHandler.Discover()
 	}()
 
+	var stop func()
+	if len(meters) > 0 {
+		stop = startMeters(ctx, meters, liteHandler.GetDataManagementHandler())
+	}
 	return &Server{
+		stopMeters:  stop,
 		ctx:         ctx,
 		liteHandler: liteHandler,
 	}, nil
 }
 
 func (s *Server) Close() error {
+	if s.stopMeters != nil {
+		s.stopMeters()
+	}
 	return s.liteHandler.Close()
 }
 

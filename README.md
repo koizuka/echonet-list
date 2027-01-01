@@ -92,6 +92,7 @@ the Go server is running with TLS and a trusted certificate (mkcert).
 
 ## Documentation
 
+- [docs/switchbot.md](docs/switchbot.md) — read-only SwitchBot BLE meters on Linux.
 - [docs/installation.md](docs/installation.md) — recommended Raspberry Pi/Linux setup with `script/` (build, install, systemd, TLS, updates).
 - [script/README.md](script/README.md) — what each deployment script does and how to run it.
 - [docs/websocket_client_protocol.md](docs/websocket_client_protocol.md) — reference for anyone building a custom client.
