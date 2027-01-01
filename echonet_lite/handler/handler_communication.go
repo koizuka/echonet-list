@@ -674,6 +674,9 @@ func (h *CommunicationHandler) GetProperties(device IPAndEOJ, EPCs []EPCType, sk
 // SetProperties は、ユーザーの操作でプロパティ値を設定する
 func (h *CommunicationHandler) SetProperties(device IPAndEOJ, properties Properties) (DeviceAndProperties, error) {
 	if isSensorNode(h.dataAccessor, device.IP) {
+		if device.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode {
+			return h.setHumidifier(device, properties)
+		}
 		return h.setSensorLocation(device, properties)
 	}
 	if _, ok := properties.FindEPC(echonet_lite.EPCInstallationLocation); ok && h.deviceLocations != nil {
@@ -774,6 +777,13 @@ func (h *CommunicationHandler) UpdateProperties(criteria FilterCriteria, force b
 	deviceGroups := make(map[string][]IPAndEOJ) // key: "IP:classCode"
 	for _, device := range filtered.ListIPAndEOJ() {
 		if isSensorNode(h.dataAccessor, device.IP) {
+			if force && device.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode {
+				if d, ok := h.dataAccessor.(*DataManagementHandler); ok {
+					if _, err := d.syncPower(h.ctx, device, nil); err != nil {
+						storeError(err)
+					}
+				}
+			}
 			continue
 		}
 		key := fmt.Sprintf("%s:%04X", device.IP.String(), uint16(device.EOJ.ClassCode()))

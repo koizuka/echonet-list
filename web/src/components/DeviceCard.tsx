@@ -125,8 +125,13 @@ export function DeviceCard({
   };
 
   // Get primary properties in sorted order (Operation Status first)
-  const primaryProps = getSortedPrimaryProperties(device);
-  const secondaryProps = Object.entries(device.properties).filter(([epc]) => 
+  const primaryProps = getSortedPrimaryProperties(device).filter(([epc, value]) =>
+    !(device.cloudName && epc === 'B4' && !value.EDT && value.number == null)
+  );
+  const canEdit = (epc: string) => isConnected && !device.isOffline &&
+    !(device.cloudName && epc === 'C1' && device.properties['80']?.string !== 'on');
+  const secondaryProps = Object.entries(device.properties).filter(([epc, value]) =>
+    !(device.cloudName && epc === 'F0' && !value.string) &&
     !isPropertyPrimary(epc, classCode)
   );
 
@@ -146,7 +151,7 @@ export function DeviceCard({
             <div className="flex items-center gap-2">
               <DeviceIcon device={device} classCode={classCode} />
               <CardTitle className="text-sm font-semibold truncate" data-testid="device-title">
-                {aliasInfo.aliasName || device.meterName || device.name}
+                {aliasInfo.aliasName || device.meterName || device.cloudName || device.name}
               </CardTitle>
               {/* Multiple alias indicator in compact mode */}
               {!isExpanded && deviceAliasesInfo.aliases.length > 1 && (
@@ -155,6 +160,11 @@ export function DeviceCard({
                 </div>
               )}
             </div>
+            {device.cloudName && (
+              <p className="text-xs text-muted-foreground">
+                {getCurrentLocale() === 'ja' ? 'SwitchBot の報告値（通電は未確認）' : 'SwitchBot report · mains power unverified'}
+              </p>
+            )}
             {aliasInfo.hasAlias && isExpanded && (
               <p className="text-xs text-muted-foreground truncate">
                 {texts.device}: {device.name}
@@ -195,7 +205,7 @@ export function DeviceCard({
                 <RefreshCw className={`h-3 w-3 ${isUpdating ? 'animate-spin' : ''}`} />
               </Button>
             )}
-            {device.isOffline && !device.meterName && onDeleteDevice && (
+            {device.isOffline && !device.meterName && !device.cloudName && onDeleteDevice && (
               <>
                 <Button
                   variant="ghost"
@@ -282,7 +292,7 @@ export function DeviceCard({
                     onPropertyChange={onPropertyChange}
                     propertyDescriptions={propertyDescriptions}
                     classCode={classCode}
-                    isConnected={isConnected && !device.isOffline}
+                    isConnected={canEdit(epc)}
                     allDevices={devices}
                     aliases={aliases}
                     getDeviceClassCode={getDeviceClassCode}
@@ -302,7 +312,7 @@ export function DeviceCard({
                       onPropertyChange={onPropertyChange}
                       propertyDescriptions={propertyDescriptions}
                       classCode={classCode}
-                      isConnected={isConnected && !device.isOffline}
+                      isConnected={canEdit(epc)}
                       allDevices={devices}
                       aliases={aliases}
                       getDeviceClassCode={getDeviceClassCode}
@@ -329,7 +339,7 @@ export function DeviceCard({
                     onPropertyChange={onPropertyChange}
                     propertyDescriptions={propertyDescriptions}
                     classCode={classCode}
-                    isConnected={isConnected && (!device.isOffline || (!!device.meterName && epc === '81'))}
+                    isConnected={isConnected && (!device.isOffline || (!!(device.meterName || device.cloudName) && epc === '81'))}
                     allDevices={devices}
                     aliases={aliases}
                     getDeviceClassCode={getDeviceClassCode}

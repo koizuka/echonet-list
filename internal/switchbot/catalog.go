@@ -125,14 +125,22 @@ func (c Catalog) Merge(devices []api.Device) (Catalog, error) {
 
 // Refresh uses only the account's device list. Do not log API responses or credentials.
 func (c Catalog) Refresh(ctx context.Context, credentials string) (Catalog, error) {
-	var auth struct{ OpenToken, SecretKey string }
-	if _, err := toml.DecodeFile(credentials, &auth); err != nil || auth.OpenToken == "" || auth.SecretKey == "" {
-		return nil, errors.New("SwitchBot credentials unavailable")
+	client, err := newClient(credentials)
+	if err != nil {
+		return nil, err
 	}
-	client := api.New(auth.OpenToken, auth.SecretKey, api.WithHTTPClient(&http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
 	devices, _, err := client.Device().List(ctx)
 	if err != nil {
 		return nil, errors.New("SwitchBot device list request failed")
 	}
 	return c.Merge(devices)
+}
+
+func newClient(credentials string) (*api.Client, error) {
+	var auth struct{ OpenToken, SecretKey string }
+	if _, err := toml.DecodeFile(credentials, &auth); err != nil || auth.OpenToken == "" || auth.SecretKey == "" {
+		return nil, errors.New("SwitchBot credentials unavailable")
+	}
+	client := api.New(auth.OpenToken, auth.SecretKey, api.WithHTTPClient(&http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
+	return client, nil
 }

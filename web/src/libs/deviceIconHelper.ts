@@ -24,6 +24,7 @@ export const DEFAULT_DEVICE_ICON = CircleHelp;
 export const DEVICE_CLASS_ICONS: Record<string, LucideIcon> = {
   '0011': Thermometer,
   '0012': Droplets,
+  '0139': Droplets,
   // Home Air Conditioner
   '0130': AirVent,
   

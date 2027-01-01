@@ -1,6 +1,7 @@
 package config
 
 import (
+	"echonet-list/internal/switchbot"
 	"flag"
 	"os"
 	"runtime"
@@ -64,8 +65,9 @@ type WeatherConfig struct {
 // Config はアプリケーション全体の設定を表す
 type Config struct {
 	SwitchBot struct {
-		Sync   bool           `toml:"sync"`
-		Meters map[string]int `toml:"meters"`
+		Humidifiers map[string]switchbot.HumidifierConfig `toml:"humidifiers"`
+		Sync        bool                                  `toml:"sync"`
+		Meters      map[string]int                        `toml:"meters"`
 	} `toml:"switchbot"`
 	Weather WeatherConfig `toml:"weather"`
 	Debug   bool          `toml:"debug"`

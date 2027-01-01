@@ -2,13 +2,16 @@ package server
 
 import (
 	"context"
+	"echonet-list/echonet_lite"
 	"echonet-list/echonet_lite/handler"
 	"echonet-list/internal/switchbot"
+	"errors"
 	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -122,4 +125,27 @@ func startCatalog(parent context.Context, catalog switchbot.Catalog, syncNames b
 		}
 	}()
 	return func() { cancel(); <-done; stop() }
+}
+
+func configuredHumidifiers(entries map[string]switchbot.HumidifierConfig) (map[byte]handler.Humidifier, error) {
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	dir := os.Getenv("CREDENTIALS_DIRECTORY")
+	if dir == "" {
+		return nil, errors.New("SwitchBot humidifiers require a systemd credential")
+	}
+	devices, err := switchbot.NewHumidifiers(filepath.Join(dir, "switchbot.toml"), entries)
+	if err != nil {
+		return nil, err
+	}
+	result := map[byte]handler.Humidifier{}
+	for _, c := range entries {
+		loc := echonet_lite.InstallationLocationAliases()[c.Location]
+		if len(loc) != 1 || strings.TrimSpace(c.Name) == "" {
+			return nil, errors.New("invalid SwitchBot humidifier name or location")
+		}
+		result[byte(c.Instance)] = handler.Humidifier{Name: c.Name, Location: loc, Power: devices[c.Instance]}
+	}
+	return result, nil
 }
