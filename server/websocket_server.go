@@ -629,7 +629,10 @@ func (ws *WebSocketServer) handleClientMessage(connID string, message []byte) er
 
 	handle := func(handler func(msg *protocol.Message) protocol.CommandResultPayload) error {
 		result := handler(msg)
-		if !result.Success {
+		if !result.Success && result.Error.Code == protocol.ErrorCodeChangeUnconfirmed {
+			// The requester already receives this result. Avoid a duplicate broadcast to all users.
+			slog.Info("Change unconfirmed", "requestID", msg.RequestID, "message", result.Error.Message)
+		} else if !result.Success {
 			slog.Error("Error for RequestID", "requestID", msg.RequestID, "message", result.Error.Message)
 		}
 		return ws.sendMessageToClient(connID, protocol.MessageTypeCommandResult, result, msg.RequestID)

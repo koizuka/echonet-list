@@ -140,3 +140,22 @@ func TestNativeHumidifierSetMap(t *testing.T) {
 	require.Equal(t, byte(3), fake.state.Mode)
 	require.Equal(t, 1, fake.writes)
 }
+
+func TestUnconfirmedModeKeepsReportedStateOnline(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	require.NoError(t, err)
+	defer h.Close()
+	fake := &fakeHumidityPower{state: switchbot.HumidifierState{On: true, Mode: 5, Level: 0x70}}
+	h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, fake}})
+	dev := humidifierDevice(1)
+	_, err = h.data.syncPower(t.Context(), dev, nil)
+	require.NoError(t, err)
+	fake.err = switchbot.ErrDifferentState
+	_, err = h.data.syncPower(t.Context(), dev, &Property{EPC: 0xf0, EDT: []byte{6}})
+	require.ErrorIs(t, err, switchbot.ErrDifferentState)
+	require.False(t, h.data.IsOffline(dev))
+	p, ok := h.data.GetProperty(dev, 0xf0)
+	require.True(t, ok)
+	require.Equal(t, []byte{5}, p.EDT)
+	require.Equal(t, 1, fake.writes)
+}

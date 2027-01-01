@@ -1,3 +1,4 @@
+import { commandErrorMessage } from '@/libs/commandError';
 import { usePropertyDescriptions } from '@/hooks/usePropertyDescriptions';
 import { getAllTabs, getDevicesForTab as getDevicesForTabHelper, hasAnyOperationalDevice, hasAnyFaultyDevice, translateLocationId, getTabDisplayName, getTabsWithSeparators } from '@/libs/locationHelper';
 import { deviceHasAlias } from '@/libs/deviceIdHelper';
@@ -202,7 +203,7 @@ function App() {
   // Helper function to create error notification
   const createErrorNotification = useCallback((operation: ErrorOperation, error: unknown, context?: { target?: string; epc?: string; value?: PropertyValue; alias?: string; groupName?: string }) => {
     // Get error message from error object
-    const errorMessage = error instanceof Error ? error.message : String(error);
+    const errorMessage = commandErrorMessage(error);
     
     // Format localized error message
     const detailedMessage = formatErrorMessage(operation, context);
