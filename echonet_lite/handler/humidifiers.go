@@ -150,3 +150,36 @@ func (h *CommunicationHandler) setHumidifier(dev IPAndEOJ, props Properties) (De
 	}
 	return d.syncPower(h.ctx, dev, &p)
 }
+
+// UpdateHumidifierBLE never changes cloud reachability, power or the set map.
+// The receiver calls this serially on changed readings and on expiry (nil).
+func (d *DataManagementHandler) UpdateHumidifierBLE(n byte, reading *switchbot.HumidifierReading) {
+	dev := humidifierDevice(n)
+	if d.humidifiers[dev.EOJ] == nil {
+		return
+	}
+	props := Properties{{EPC: 0xc0}, {EPC: 0xc5}}
+	if reading != nil {
+		if reading.Target >= 0 && reading.Target <= 100 {
+			props[0].EDT = []byte{byte(reading.Target)}
+		}
+		// Map the four discrete levels to empty, minimum, middle and maximum.
+		levels := [...]byte{0x40, 0x41, 0x43, 0x45}
+		if reading.Water >= 0 && reading.Water < len(levels) {
+			props[1].EDT = []byte{levels[reading.Water]}
+		}
+	}
+	get := d.GetPropertyMap(dev, GetPropertyMap)
+	if get == nil {
+		return
+	}
+	if _, known := get[0xc0]; !known {
+		if reading == nil {
+			return
+		}
+		get.Set(0xc0)
+		get.Set(0xc5)
+		props = append(props, Property{EPC: echonet_lite.EPCGetPropertyMap, EDT: get.Encode()})
+	}
+	d.RegisterProperties(dev, props)
+}

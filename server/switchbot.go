@@ -6,6 +6,7 @@ import (
 	"echonet-list/echonet_lite/handler"
 	"echonet-list/internal/switchbot"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"os"
@@ -35,6 +36,7 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 		timer := time.NewTicker(5 * time.Second)
 		defer timer.Stop()
 		last := map[byte]time.Time{}
+		humidifiers := make(humidifierSamples)
 		heartbeat := os.Getenv("SWITCHBOT_HEARTBEAT")
 		var nextHeartbeat time.Time
 		for {
@@ -42,6 +44,10 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 			case <-ctx.Done():
 				return
 			case s := <-samples:
+				if s.Humidifier != nil {
+					humidifiers.update(data, s.Instance, *s.Humidifier, time.Now())
+					continue
+				}
 				last[s.Instance] = time.Now()
 				data.UpdateSensors(s.Instance, s.Tenths, s.Humidity)
 				// Only successful BLE samples advance the optional monitoring file.
@@ -53,6 +59,7 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 				}
 			case now := <-timer.C:
 				expireMeters(data, last, now)
+				humidifiers.expire(data, now)
 			}
 		}
 	})
@@ -68,12 +75,26 @@ func expireMeters(data *handler.DataManagementHandler, last map[byte]time.Time, 
 	}
 }
 
+// Compare normalized BlueZ paths, not instance numbers shared across classes.
+func validateMeterAddresses(c switchbot.Catalog, humidifiers switchbot.Meters) error {
+	meters, err := c.Meters()
+	if err != nil {
+		return err
+	}
+	for path, n := range meters {
+		if _, ok := humidifiers[path]; ok {
+			return fmt.Errorf("SwitchBot meter instance %d also configured as a humidifier", n)
+		}
+	}
+	return nil
+}
+
 const catalogFile = "switchbot-meters.json"
 
-func startCatalog(parent context.Context, catalog switchbot.Catalog, syncNames bool, data *handler.DataManagementHandler) func() {
+func startCatalog(parent context.Context, catalog switchbot.Catalog, syncNames bool, humidifierBLE switchbot.Meters, data *handler.DataManagementHandler) func() {
 	ctx, cancel := context.WithCancel(parent)
 	meters, _ := catalog.Meters()
-	r := &switchbot.Receiver{}
+	r := &switchbot.Receiver{Humidifiers: humidifierBLE}
 	stop := runMeters(ctx, meters, data, r)
 	if !syncNames {
 		return func() { cancel(); stop() }
@@ -103,7 +124,10 @@ func startCatalog(parent context.Context, catalog switchbot.Catalog, syncNames b
 				return
 			}
 			if err == nil && !maps.Equal(next, catalog) {
-				if err = next.Save(catalogFile); err == nil {
+				if err = validateMeterAddresses(next, humidifierBLE); err == nil {
+					err = next.Save(catalogFile)
+				}
+				if err == nil {
 					if len(next) != len(catalog) {
 						meters, _ := next.Meters()
 						data.RegisterSensors(slices.Collect(maps.Values(meters)))
@@ -148,4 +172,26 @@ func configuredHumidifiers(entries map[string]switchbot.HumidifierConfig) (map[b
 		result[byte(c.Instance)] = handler.Humidifier{Name: c.Name, Location: loc, Power: devices[c.Instance]}
 	}
 	return result, nil
+}
+
+type humidifierSample struct {
+	reading switchbot.HumidifierReading
+	at      time.Time
+}
+type humidifierSamples map[byte]humidifierSample
+
+func (samples humidifierSamples) update(data *handler.DataManagementHandler, n byte, v switchbot.HumidifierReading, now time.Time) {
+	if old, ok := samples[n]; !ok || old.reading != v {
+		data.UpdateHumidifierBLE(n, &v)
+	}
+	samples[n] = humidifierSample{v, now}
+}
+
+func (samples humidifierSamples) expire(data *handler.DataManagementHandler, now time.Time) {
+	for n, s := range samples {
+		if now.Sub(s.at) >= meterTimeout {
+			data.UpdateHumidifierBLE(n, nil)
+			delete(samples, n)
+		}
+	}
 }
