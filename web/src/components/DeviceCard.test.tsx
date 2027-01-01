@@ -71,6 +71,29 @@ describe('DeviceCard', () => {
     vi.mocked(deviceIdHelper.getDeviceAliases).mockReturnValue({ aliases: [], deviceIdentifier: '192.168.1.100 0291:1' });
   });
 
+  it.each([false, true])('orders blind controls and avoids duplicate compact readings (expanded: %s)', expanded => {
+    const device = { ...mockDevice, eoj: '0260:7', blindName: 'Window', properties: {
+      '9E': { EDT: btoa(String.fromCharCode(2, 0x81, 0xf5)) },
+      F0: { string: 'down' }, F1: { number: 72, string: '72%' },
+      F2: { number: 98, string: '98%' }, F3: { number: 1, string: '1' },
+      F4: { string: 'stopped' }, F5: { number: 36, string: '36' },
+    } };
+    const descriptions = { '0260': { classCode: '0260', properties: {
+      F0: { description: 'Tilt direction' }, F1: { description: 'Slat opening' },
+      F2: { description: 'Battery' }, F3: { description: 'Light level' },
+      F5: { description: 'Tilt control', numberDesc: { min: 0, max: 100, offset: 0, unit: '', edtLen: 1 } },
+    } } };
+    render(<DeviceCard device={device} devices={{}} isExpanded={expanded} aliases={{}}
+      onToggleExpansion={vi.fn()} propertyDescriptions={descriptions} getDeviceClassCode={d => d.eoj.slice(0, 4)}
+      onPropertyChange={mockOnPropertyChange} />);
+    expect(screen.getByText('Down 72%')).toBeInTheDocument();
+    expect(!!screen.queryByText(/Tilt direction/)).toBe(expanded);
+    expect(!!screen.queryByText(/Slat opening/)).toBe(expanded);
+    const light = screen.getByText(/Light level/);
+    expect(screen.getByRole('slider').compareDocumentPosition(light) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(light.compareDocumentPosition(screen.getByText(/Battery/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('shows an inline blind slider and confirms keyboard and preset changes with Apply', async () => {
     const user = userEvent.setup();
     const device = { ...mockDevice, eoj: '0260:7', blindName: 'Window', properties: {
@@ -115,8 +138,8 @@ describe('DeviceCard', () => {
     for (const text of ['ブラインドポール', '下向き', '72%', battery + '%', /明るさレベル/, String(light)]) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
-    const batteryValue = screen.getByText(battery + '%');
-    expect(batteryValue.compareDocumentPosition(screen.getByText(String(light))) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const lightValue = screen.getByText(String(light));
+    expect(lightValue.compareDocumentPosition(screen.getByText(battery + '%')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
   });
 

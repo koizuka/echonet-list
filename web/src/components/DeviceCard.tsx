@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { isPropertyPrimary, getSortedPrimaryProperties, shouldShowPropertyInCompactMode } from '@/libs/deviceTypeHelper';
 import { deviceHasAlias, getDeviceIdentifierForAlias, getDeviceAliases } from '@/libs/deviceIdHelper';
 import { isSensorProperty } from '@/libs/sensorPropertyHelper';
-import { isPropertySettable, isDeviceOperational, isDeviceFaulty, isOperationStatusSettable } from '@/libs/propertyHelper';
+import { getPropertyDescriptor, isPropertySettable, isDeviceOperational, isDeviceFaulty, isOperationStatusSettable } from '@/libs/propertyHelper';
 import type { Device, PropertyValue, PropertyDescriptionData } from '@/hooks/types';
 import type { WebSocketConnection } from '@/hooks/useWebSocketConnection';
 import { getCurrentLocale } from '@/libs/languageHelper';
@@ -131,7 +131,11 @@ export function DeviceCard({
 
   // Get primary properties in sorted order (Operation Status first)
   const nativeMode = device.cloudName && classCode === '0139' && device.properties.F0?.string && isPropertySettable('F0', device);
+  const compactBlindSlider = !isExpanded && device.blindName && classCode === '0260' &&
+    device.properties.F5?.number != null && isPropertySettable('F5', device) &&
+    getPropertyDescriptor('F5', propertyDescriptions, classCode, getCurrentLocale())?.numberDesc;
   const primaryProps = getSortedPrimaryProperties(device).filter(([epc, value]) => {
+    if (compactBlindSlider && (epc === 'F0' || epc === 'F1')) return false;
     if (device.blindName) return epc !== '80' && (epc !== 'F1' || value.number != null);
     if (!device.cloudName) return true;
     if (epc === 'C1') return !nativeMode;
