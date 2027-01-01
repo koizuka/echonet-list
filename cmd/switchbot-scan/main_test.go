@@ -50,7 +50,8 @@ func TestCollect(t *testing.T) {
 	for _, p := range []dbus.ObjectPath{path, "/org/bluez/hci1/dev_AA"} {
 		collect(seen, &dbus.Signal{Path: p, Name: properties + ".PropertiesChanged", Body: []any{device, data, []string{}}}, stats, start.Add(time.Second))
 	}
-	if len(seen) != 1 || len(seen[path]) != 3 || seen[path]["RSSI"].Value() != int16(-80) || seen[path]["Name"].Value() != nil {
+	collect(seen, &dbus.Signal{Path: path, Name: properties + ".PropertiesChanged", Body: []any{device, props{"RSSI": dbus.MakeVariant(int16(-75))}, []string{}}}, stats, start.Add(2*time.Second))
+	if len(seen) != 1 || len(seen[path]) != 3 || seen[path]["RSSI"].Value() != int16(-75) || seen[path]["Name"].Value() != nil {
 		t.Fatalf("unexpected scan data: %v", seen)
 	}
 	if len(stats) != 1 || stats[path].count != 1 {
@@ -73,4 +74,19 @@ func TestTiming(t *testing.T) {
 	sample.record(start.Add(20 * time.Second))
 	sample.record(start.Add(21 * time.Second))
 	check("3 3.0 17.0 9.0")
+}
+
+func TestAlternateIDs(t *testing.T) {
+	m := append(make([]byte, 8), 4, 0x82, 61)
+	if got := decode(nil, m); got != "Unknown" {
+		t.Fatalf("company ID alone cannot identify a meter: %s", got)
+	}
+	for _, ids := range [][2]byte{{'T', 't'}, {'i', 'I'}, {'w', 'W'}, {'4', 0x14}, {'5', 0x15}} {
+		for _, payload := range [][]byte{nil, m} {
+			read := func(id byte) string { return decode([]byte{id, 0, 80, 3, 0x85, 60}, payload) }
+			if got, want := read(ids[1]), read(ids[0]); got != want || strings.HasPrefix(got, "Unknown") {
+				t.Errorf("%x: got %s, want %s", ids, got, want)
+			}
+		}
+	}
 }

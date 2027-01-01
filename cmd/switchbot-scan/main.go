@@ -54,7 +54,8 @@ func scan(duration time.Duration, addresses bool) error {
 	if err := a.Call("org.bluez.Adapter1.SetDiscoveryFilter", 0, filter).Err; err != nil {
 		return err
 	}
-	if err := a.Call("org.bluez.Adapter1.StartDiscovery", 0).Err; err != nil {
+	discovery := a.Call("org.bluez.Adapter1.StartDiscovery", 0)
+	if err := discovery.Err; err != nil {
 		return fmt.Errorf("start discovery (check bluetoothctl show): %w", err)
 	}
 	defer a.Call("org.bluez.Adapter1.StopDiscovery", 0)
@@ -78,7 +79,10 @@ loop:
 			if ev == nil {
 				return fmt.Errorf("D-Bus disconnected")
 			}
-			collect(seen, ev, stats, time.Now())
+			// Signals may already be queued from another client’s discovery.
+			if ev.Sequence > discovery.ResponseSequence {
+				collect(seen, ev, stats, time.Now())
+			}
 		}
 	}
 	printResults(seen, addresses, stats, start, time.Now())
@@ -163,8 +167,20 @@ func decode(s, m []byte) string {
 		return "Unknown"
 	}
 	id := s[0] & 0x7f
-	model := map[byte]string{'T': "Meter", 'i': "MeterPlus", 'w': "Outdoor", '4': "MeterPro", '5': "MeterProCO2"}[id]
-	if model == "" {
+	// Device types: https://github.com/OpenWonderLabs/SwitchBotAPI-BLE#device-types
+	var model string
+	switch id {
+	case 'T', 't':
+		model = "Meter"
+	case 'i', 'I':
+		model = "MeterPlus"
+	case 'w', 'W':
+		model = "Outdoor"
+	case '4', 0x14:
+		model = "MeterPro"
+	case '5', 0x15:
+		model = "MeterProCO2"
+	default:
 		return fmt.Sprintf("Unknown(0x%02x)", id)
 	}
 	battery := "-"
@@ -174,7 +190,7 @@ func decode(s, m []byte) string {
 	var d []byte
 	if len(m) >= 11 {
 		d = m[8:11]
-	} else if len(s) >= 6 && (id == 'T' || id == 'i') {
+	} else if len(s) >= 6 && (model == "Meter" || model == "MeterPlus") {
 		d = s[3:6]
 	}
 	temp, rh := "-", "-"
