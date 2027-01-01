@@ -65,6 +65,30 @@ describe('PropertyEditor', () => {
     mockOnPropertyChange.mockClear();
   });
 
+  it('sends only a confirmed manual level or a native mode, never a target', async () => {
+    vi.mocked(getCurrentLocale).mockReturnValue('ja');
+    const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
+      '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(1, 0xf0)) },
+    } };
+    const props = { device, epc: 'F0', onPropertyChange: mockOnPropertyChange,
+      descriptor: { description: 'Mode', aliases: { sleep: 'Bg==' } } };
+    const { rerender } = render(<PropertyEditor {...props} currentValue={{ string: 'sleep' }} isConnected />);
+    await withSelectDOM(async () => {
+      const choose = async (name: string, option: string) => {
+        fireEvent.keyDown(screen.getByRole('combobox', { name }), { key: 'Enter' });
+        fireEvent.keyDown(await screen.findByRole('option', { name: option }), { key: 'Enter' });
+      };
+      expect(screen.getByRole('combobox')).toHaveTextContent('おやすみ');
+      await choose('運転モード', '運転');
+      expect(mockOnPropertyChange).not.toHaveBeenCalled();
+      await choose('強さ', '静か');
+      expect(mockOnPropertyChange).toHaveBeenCalledWith('192.168.1.100 0139:1', 'F0', { string: 'level1' });
+      rerender(<PropertyEditor {...props} currentValue={{ string: 'level1' }} isConnected />);
+      await choose('運転モード', 'のど・肌');
+      expect(mockOnPropertyChange).toHaveBeenLastCalledWith('192.168.1.100 0139:1', 'F0', { string: 'autoMode' });
+    });
+  });
+
   it.each(['ja', 'en'] as const)('shows native mode as the selected read-only option (%s)', async lang => {
     vi.mocked(getCurrentLocale).mockReturnValue(lang);
     const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {

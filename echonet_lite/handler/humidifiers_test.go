@@ -24,6 +24,8 @@ func (f *fakeHumidityPower) Set(_ context.Context, epc, value byte) (switchbot.H
 	if f.err == nil {
 		if epc == 0x80 {
 			f.state.On = value == 0x30
+		} else if epc == 0xf0 {
+			f.state.Mode = value
 		} else {
 			f.state.Level = value
 		}
@@ -39,7 +41,7 @@ func TestHumidifierGateway(t *testing.T) {
 	l := NewDeviceLocations(filepath.Join(t.TempDir(), "loc.json"))
 	d.sensorLocations = l
 	c := &CommunicationHandler{ctx: t.Context(), dataAccessor: d, deviceLocations: l}
-	mocks := []*fakeHumidityPower{{state: switchbot.HumidifierState{On: true, Mode: 5}}, {state: switchbot.HumidifierState{On: true, Level: 0x70}}}
+	mocks := []*fakeHumidityPower{{state: switchbot.HumidifierState{On: true, Mode: 6}}, {state: switchbot.HumidifierState{On: true, Level: 0x70}}}
 	h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, mocks[0]}, 2: {"Room", []byte{66}, mocks[1]}})
 	d.RegisterSensors([]byte{1, 2})
 	for i, m := range mocks {
@@ -55,7 +57,7 @@ func TestHumidifierGateway(t *testing.T) {
 		_, hasHumidity := d.GetProperty(dev, 0xb4)
 		require.False(t, hasHumidity)
 		expected := []map[EPCType][]byte{
-			{0xc1: nil, 0xf0: {5}},
+			{0xc1: nil, 0xf0: {6}},
 			{0xc1: {0x70}, 0xf0: nil},
 		}
 		for epc, want := range expected[i] {
@@ -63,7 +65,7 @@ func TestHumidifierGateway(t *testing.T) {
 			require.True(t, found)
 			require.Equal(t, want, prop.EDT)
 			require.True(t, d.HasEPCInPropertyMap(dev, GetPropertyMap, epc))
-			require.Equal(t, epc == 0xc1, d.HasEPCInPropertyMap(dev, SetPropertyMap, epc))
+			require.Equal(t, epc == 0xc1 || i == 0, d.HasEPCInPropertyMap(dev, SetPropertyMap, epc))
 		}
 		require.Zero(t, m.writes)
 		require.True(t, d.HasEPCInPropertyMap(dev, SetPropertyMap, 0x80))
@@ -116,4 +118,25 @@ func TestVirtualHumidifierHumidityDoesNotSurviveRestart(t *testing.T) {
 	restored := NewDevices()
 	require.NoError(t, restored.LoadFromFile(path))
 	require.False(t, restored.HasIP(dev.IP))
+}
+
+func TestNativeHumidifierSetMap(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	require.NoError(t, err)
+	defer h.Close()
+	fake := &fakeHumidityPower{state: switchbot.HumidifierState{On: true, Mode: 6}}
+	h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, fake}})
+	c := &CommunicationHandler{ctx: t.Context(), dataAccessor: h.data}
+	dev := humidifierDevice(1)
+	set := func(v byte) error {
+		_, err := c.SetProperties(dev, Properties{{EPC: 0xf0, EDT: []byte{v}}})
+		return err
+	}
+	require.Error(t, set(3))
+	_, err = h.data.syncPower(t.Context(), dev, nil)
+	require.NoError(t, err)
+	require.Error(t, set(8))
+	require.NoError(t, set(3))
+	require.Equal(t, byte(3), fake.state.Mode)
+	require.Equal(t, 1, fake.writes)
 }

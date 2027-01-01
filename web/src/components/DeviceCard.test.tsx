@@ -71,6 +71,22 @@ describe('DeviceCard', () => {
     vi.mocked(deviceIdHelper.getDeviceAliases).mockReturnValue({ aliases: [], deviceIdentifier: '192.168.1.100 0291:1' });
   });
 
+  it.each([true, false])('shows one native mode selector instead of C1 (expanded: %s)', expanded => {
+    const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
+      '80': { string: 'on' }, '9E': { EDT: btoa(String.fromCharCode(2, 0xc1, 0xf0)) },
+      C1: {}, F0: { string: 'sleep' },
+    } };
+    const descriptions = { '0139': { classCode: '0139', properties: {
+      F0: { description: 'Mode', aliases: { sleep: 'Bg==' } },
+      C1: { description: 'Level', aliases: { high: 'Mw==' } },
+    } } };
+    render(<DeviceCard device={device} devices={{}} isExpanded={expanded} aliases={{}}
+      onToggleExpansion={vi.fn()} propertyDescriptions={descriptions} getDeviceClassCode={d => d.eoj.slice(0, 4)}
+      onPropertyChange={mockOnPropertyChange} />);
+    expect(screen.getByRole('combobox')).toHaveTextContent('Sleep');
+    expect(screen.queryByTestId('alias-select-trigger-C1')).toBeNull();
+  });
+
   describe('SwitchBot gateway details', () => {
     it.each([
       ['ja', 'SwitchBot中継 · BLE', 'SwitchBot中継 · クラウドAPI'],

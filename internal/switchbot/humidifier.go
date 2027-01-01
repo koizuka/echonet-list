@@ -85,7 +85,7 @@ func (h *Humidifier) Read(ctx context.Context) (HumidifierState, error) {
 	}
 	if v.evaporative {
 		v.Mode = evaporativeModes[s.Mode]
-		v.Level = map[byte]byte{4: 0x31, 3: 0x32, 1: 0x33, 7: 0x70}[v.Mode]
+		v.Level = map[byte]byte{3: 0x31, 2: 0x32, 1: 0x33, 5: 0x70}[v.Mode]
 	} else if s.IsAuto {
 		v.Level = 0x70
 	} else {
@@ -94,12 +94,16 @@ func (h *Humidifier) Read(ctx context.Context) (HumidifierState, error) {
 	return v, nil
 }
 
+func evaporativeCommand(mode byte) api.Command {
+	// Never overwrite a target humidity that the status endpoint cannot report.
+	return api.DeviceCommandRequest{CommandType: "command", Command: "setMode", Parameter: fmt.Sprintf(`{"mode":%d}`, mode)}
+}
+
 func modeCommand(evaporative bool, level byte) (api.Command, error) {
 	if evaporative {
-		mode, ok := map[byte]int{0x31: 4, 0x32: 3, 0x33: 1, 0x70: 7}[level]
+		mode, ok := map[byte]byte{0x31: 3, 0x32: 2, 0x33: 1, 0x70: 5}[level]
 		if ok {
-			// No target humidity is requested or known for a level change.
-			return api.DeviceCommandRequest{CommandType: "command", Command: "setMode", Parameter: fmt.Sprintf(`{"mode":%d}`, mode)}, nil
+			return evaporativeCommand(mode), nil
 		}
 	} else {
 		mode, ok := map[byte]api.HumidifierMode{0x31: api.LowMode, 0x32: api.MidMode, 0x33: api.HighMode, 0x70: api.AutoMode}[level]
@@ -127,6 +131,12 @@ func (h *Humidifier) Set(ctx context.Context, epc, value byte) (HumidifierState,
 			cmd = api.TurnOnCommand()
 		}
 		matches = func(s HumidifierState) bool { return s.On == (value == 0x30) }
+	case epc == 0xf0 && before.evaporative && value >= 1 && value <= 7:
+		if !before.On {
+			return before, ErrPowerOff
+		}
+		cmd = evaporativeCommand(value)
+		matches = func(s HumidifierState) bool { return s.On && s.Mode == value }
 	case epc == 0xc1:
 		cmd, err = modeCommand(before.evaporative, value)
 		if err != nil {

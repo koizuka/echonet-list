@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { isPropertyPrimary, getSortedPrimaryProperties, shouldShowPropertyInCompactMode } from '@/libs/deviceTypeHelper';
 import { deviceHasAlias, getDeviceIdentifierForAlias, getDeviceAliases } from '@/libs/deviceIdHelper';
 import { isSensorProperty } from '@/libs/sensorPropertyHelper';
-import { isDeviceOperational, isDeviceFaulty, isOperationStatusSettable } from '@/libs/propertyHelper';
+import { isPropertySettable, isDeviceOperational, isDeviceFaulty, isOperationStatusSettable } from '@/libs/propertyHelper';
 import type { Device, PropertyValue, PropertyDescriptionData } from '@/hooks/types';
 import type { WebSocketConnection } from '@/hooks/useWebSocketConnection';
 import { getCurrentLocale } from '@/libs/languageHelper';
@@ -130,13 +130,16 @@ export function DeviceCard({
   };
 
   // Get primary properties in sorted order (Operation Status first)
+  const nativeMode = device.cloudName && classCode === '0139' && device.properties.F0?.string && isPropertySettable('F0', device);
   const primaryProps = getSortedPrimaryProperties(device).filter(([epc, value]) =>
+    !(nativeMode && epc === 'C1') &&
     !(device.cloudName && epc === 'B4' && !value.EDT && value.number == null)
   );
+  if (nativeMode) primaryProps.push(['F0', device.properties.F0]);
   const canEdit = (epc: string) => isConnected && !device.isOffline &&
-    !(device.cloudName && epc === 'C1' && device.properties['80']?.string !== 'on');
+    !(device.cloudName && (epc === 'C1' || epc === 'F0') && device.properties['80']?.string !== 'on');
   const secondaryProps = Object.entries(device.properties).filter(([epc, value]) =>
-    !(device.cloudName && epc === 'F0' && !value.string) &&
+    !(device.cloudName && epc === 'F0' && (nativeMode || !value.string)) &&
     !isPropertyPrimary(epc, classCode)
   );
 
