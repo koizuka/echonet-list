@@ -136,6 +136,7 @@ const (
 const (
 	ErrorCodeEchonetTimeout            ErrorCode = "ECHONET_TIMEOUT"
 	ErrorCodeEchonetDeviceError        ErrorCode = "ECHONET_DEVICE_ERROR" // not used
+	ErrorCodeChangeUnconfirmed         ErrorCode = "CHANGE_UNCONFIRMED"
 	ErrorCodeEchonetCommunicationError ErrorCode = "ECHONET_COMMUNICATION_ERROR"
 	ErrorCodeInternalServerError       ErrorCode = "INTERNAL_SERVER_ERROR"
 )

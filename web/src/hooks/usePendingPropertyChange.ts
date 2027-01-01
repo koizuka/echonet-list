@@ -1,3 +1,4 @@
+import { commandErrorMessage } from '@/libs/commandError';
 import { useEffect, useRef, useState } from 'react';
 
 /** これを過ぎても確定しなければ「機器の応答を待っています」と表示する */
@@ -25,15 +26,6 @@ export type PendingPropertyChange = {
   /** 値を変更する。送信中は無視する */
   change: (value: string) => void;
 };
-
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
-    return error.message;
-  }
-  return String(error);
-}
 
 /**
  * プロパティ変更（SET）を、押した瞬間に表示へ反映しつつ確定を待つためのフック。
@@ -115,7 +107,7 @@ export function usePendingPropertyChange(
       (error: unknown) => {
         pendingRef.current = false;
         clearTimer();
-        setState({ kind: 'failed', message: errorMessage(error), baseValue });
+        setState({ kind: 'failed', message: commandErrorMessage(error), baseValue });
         timerRef.current = setTimeout(() => setState({ kind: 'idle' }), ERROR_DISPLAY_MS);
       },
     );

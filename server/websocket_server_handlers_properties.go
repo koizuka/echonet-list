@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"echonet-list/echonet_lite"
 	"echonet-list/echonet_lite/handler"
+	"echonet-list/internal/switchbot"
 	"echonet-list/protocol"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -209,6 +211,9 @@ func (ws *WebSocketServer) handleSetPropertiesFromClient(msg *protocol.Message) 
 
 	// Set properties
 	deviceAndProps, err := ws.echonetClient.SetProperties(ipAndEOJ, properties)
+	if errors.Is(err, switchbot.ErrDifferentState) {
+		return ErrorResponse(protocol.ErrorCodeChangeUnconfirmed, "SwitchBot did not confirm the change. Showing the last reported state.")
+	}
 	if err != nil {
 		return ErrorResponse(protocol.ErrorCodeEchonetCommunicationError, "Error setting properties: %v", err)
 	}

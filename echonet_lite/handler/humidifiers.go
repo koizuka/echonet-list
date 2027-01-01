@@ -86,7 +86,7 @@ func (d *DataManagementHandler) syncPower(parent context.Context, dev IPAndEOJ, 
 	} else {
 		state, err = m.Power.Set(ctx, byte(want.EPC), want.EDT[0])
 	}
-	if err != nil && !errors.Is(err, switchbot.ErrPowerOff) {
+	if err != nil && !errors.Is(err, switchbot.ErrPowerOff) && !errors.Is(err, switchbot.ErrDifferentState) {
 		if parent.Err() == nil {
 			d.SetOffline(dev, true)
 		}

@@ -114,6 +114,8 @@ func modeCommand(evaporative bool, level byte) (api.Command, error) {
 	return nil, errors.New("invalid humidifier level")
 }
 
+// ErrDifferentState accompanies a valid post-command reading, even if the POST timed out.
+var ErrDifferentState = errors.New("SwitchBot reported a different state after the command")
 var ErrUnconfirmed = errors.New("SwitchBot change unconfirmed")
 var ErrPowerOff = errors.New("turn the humidifier on before changing mode")
 
@@ -156,16 +158,27 @@ func (h *Humidifier) Set(ctx context.Context, epc, value byte) (HumidifierState,
 	post, cancel := context.WithTimeout(ctx, 3*time.Second)
 	postErr := h.client.Command(post, h.id, cmd)
 	cancel()
+	var last *HumidifierState
+readback:
 	for _, delay := range []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second} {
 		select {
 		case <-ctx.Done():
-			return HumidifierState{}, ctx.Err()
+			break readback
 		case <-time.After(delay):
 		}
 		current, err := h.Read(ctx)
-		if err == nil && current.evaporative == before.evaporative && matches(current) {
-			return current, nil
+		if err == nil && current.evaporative == before.evaporative {
+			if matches(current) {
+				return current, nil
+			}
+			last = &current
 		}
+	}
+	if last != nil {
+		return *last, ErrDifferentState
+	}
+	if ctx.Err() != nil {
+		return HumidifierState{}, ctx.Err()
 	}
 	if postErr != nil {
 		return HumidifierState{}, errors.New("SwitchBot command failed; result unconfirmed")

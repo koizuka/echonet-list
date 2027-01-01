@@ -74,7 +74,7 @@ func TestHumidifierGuard(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		_, err := h.Set(ctx, 0x80, 0x30)
-		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorIs(t, err, ErrDifferentState)
 		require.Len(t, c.commands, 1)
 		require.Equal(t, 3, c.reads)
 	})
@@ -160,6 +160,24 @@ func TestNativeHumidifierModes(t *testing.T) {
 			_, err := h.Set(t.Context(), 0xf0, tc.mode)
 			require.Error(t, err)
 			require.Empty(t, c.commands)
+		}
+	})
+}
+
+func TestHumidifierDifferentState(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		status := api.DeviceStatus{ID: "a", Type: api.EvaporativeHumidifier, Power: "on"}
+		require.NoError(t, json.Unmarshal([]byte("5"), &status.Mode))
+		changed := status
+		require.NoError(t, json.Unmarshal([]byte("7"), &changed.Mode))
+		for _, postErr := range []error{nil, errors.New("timeout")} {
+			c := &fakeCloud{statuses: []api.DeviceStatus{status, status, changed, {}}, postErr: postErr}
+			h := Humidifier{id: "a", client: c}
+			state, err := h.Set(t.Context(), 0xf0, 6)
+			require.ErrorIs(t, err, ErrDifferentState)
+			require.Equal(t, byte(7), state.Mode)
+			require.Len(t, c.commands, 1)
+			require.Equal(t, 4, c.reads)
 		}
 	})
 }
