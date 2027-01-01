@@ -28,7 +28,7 @@ func TestHumidifierReading(t *testing.T) {
 	} {
 		b[7], b[16], b[11] = 128+byte(tc.mode), byte(tc.target), byte(tc.water)
 		got := humidifierReading(b)
-		if got.Target != tc.wantTarget || got.Water != tc.wantWater {
+		if !got.On || int(got.Mode) != tc.mode || got.Target != tc.wantTarget || got.Water != tc.wantWater {
 			t.Fatalf("%+v: %+v", tc, got)
 		}
 	}

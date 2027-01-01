@@ -37,6 +37,8 @@ func NewMeters(entries map[string]int) (Meters, error) {
 // HumidifierReading contains only the fields sourced from BLE. Negative values
 // mean no applicable target or no tank, distinct from zero and empty.
 type HumidifierReading struct {
+	On     bool
+	Mode   byte
 	Target int
 	Water  int
 }
@@ -45,12 +47,12 @@ func humidifierReading(m []byte) *HumidifierReading {
 	if len(m) < 17 {
 		return nil
 	}
-	v := &HumidifierReading{Target: -1, Water: int(m[11] & 3)}
+	v := &HumidifierReading{On: m[7]&128 != 0, Mode: m[7] & 15, Target: -1, Water: int(m[11] & 3)}
 	if m[8]&4 != 0 {
 		v.Water = -1
 	}
-	mode, target := m[7]&15, int(m[16]&127)
-	if (mode == 5 || mode == 6) && target <= 100 {
+	target := int(m[16] & 127)
+	if (v.Mode == 5 || v.Mode == 6) && target <= 100 {
 		v.Target = target
 	}
 	return v

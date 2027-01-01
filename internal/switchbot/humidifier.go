@@ -190,3 +190,21 @@ readback:
 	}
 	return HumidifierState{}, ErrUnconfirmed
 }
+
+// ValidTarget limits writes to the settings offered by the card.
+func ValidTarget(target byte) bool {
+	return target >= 40 && target <= 70
+}
+
+// SetTarget sends one command. Only BLE can confirm the resulting target.
+func (h *Humidifier) SetTarget(ctx context.Context, before HumidifierState, target byte) error {
+	mode := before.Mode
+	if !before.evaporative || !before.On || (mode != 5 && mode != 6) || !ValidTarget(target) {
+		return errors.New("invalid humidifier target")
+	}
+	cmd := api.DeviceCommandRequest{CommandType: "command", Command: "setMode", Parameter: fmt.Sprintf(`{"mode":%d,"targetHumidify":%d}`, mode, target)}
+	if err := h.client.Command(ctx, h.id, cmd); err != nil {
+		return errors.New("SwitchBot target humidity command failed")
+	}
+	return nil
+}

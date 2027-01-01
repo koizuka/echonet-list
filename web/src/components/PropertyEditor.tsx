@@ -175,9 +175,10 @@ export function PropertyEditor({
   const [isInputEditing, setIsInputEditing] = useState(false);
 
   // エイリアス選択（スイッチ・セレクト）は押した瞬間に表示を切り替え、確定までロックする
+  const targetHumidity = device.cloudName && classCode === '0139' && epc === 'C0';
   const aliasChange = usePendingPropertyChange(
-    currentValue.string,
-    (aliasName) => onPropertyChange(deviceId, epc, { string: aliasName }),
+    targetHumidity && currentValue.number != null ? String(currentValue.number) : currentValue.string,
+    (aliasName) => onPropertyChange(deviceId, epc, targetHumidity ? { number: Number(aliasName) } : { string: aliasName }),
   );
   const isLoading = aliasChange.isPending;
 
@@ -212,6 +213,24 @@ export function PropertyEditor({
       const disabled = !isConnectionActive || !!device.isOffline || device.properties['80']?.string !== 'on';
       // Drop an unfinished manual selection if power or connectivity changes.
       return <EvaporativeModeControl key={disabled ? 'locked' : currentValue.string} change={aliasChange} disabled={disabled} />;
+    }
+    if (targetHumidity && isSettable && currentValue.number != null) {
+      const options = Array.from({ length: 31 }, (_, i) => i + 40);
+      const value = aliasChange.displayValue ?? '';
+      const enabled = !device.isOffline && device.properties['80']?.string === 'on' &&
+        (mode === 'humidity' || mode === 'sleep');
+      return <PropertySelectControl
+        value={options.includes(Number(value)) ? value : ''}
+        currentLabel={options.includes(Number(value)) ? undefined : value + '%'}
+        aliases={Object.fromEntries(options.map(n => [n, String(n)]))}
+        displaySuffix="%"
+        disabled={!enabled}
+        onChange={aliasChange.change}
+        pending={aliasChange.isPending}
+        slow={aliasChange.isSlow}
+        error={aliasChange.error}
+        testId="target-humidity"
+      />;
     }
     switch (controlType) {
       case 'display':

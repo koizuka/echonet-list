@@ -7,12 +7,20 @@ import (
 	"github.com/stretchr/testify/require"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 type fakeHumidityPower struct {
 	state         switchbot.HumidifierState
 	err           error
 	writes, reads int
+	sendTarget    func(byte, byte) error
+}
+
+func (f *fakeHumidityPower) SetTarget(_ context.Context, before switchbot.HumidifierState, target byte) error {
+	f.writes++
+	return f.sendTarget(before.Mode, target)
 }
 
 func (f *fakeHumidityPower) Read(context.Context) (switchbot.HumidifierState, error) {
@@ -158,4 +166,133 @@ func TestUnconfirmedModeKeepsReportedStateOnline(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, []byte{5}, p.EDT)
 	require.Equal(t, 1, fake.writes)
+}
+
+func TestHumidifierTargetPermissions(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	require.NoError(t, err)
+	defer h.Close()
+	fake := &fakeHumidityPower{state: switchbot.HumidifierState{On: true, Mode: 6}}
+	h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, fake}})
+	d := h.data
+	dev := humidifierDevice(1)
+	check := func(want bool) {
+		require.Equal(t, want, d.HasEPCInPropertyMap(dev, SetPropertyMap, 0xc0))
+		require.False(t, d.HasEPCInPropertyMap(dev, SetPropertyMap, 0xc5))
+	}
+	poll := func() { _, err := d.syncPower(t.Context(), dev, nil); require.NoError(t, err) }
+	ble := switchbot.HumidifierReading{On: true, Mode: 6, Target: 50, Water: 1}
+	d.UpdateHumidifierBLE(1, &ble)
+	check(false)
+	poll()
+	check(true)
+	ble.Mode = 5
+	d.UpdateHumidifierBLE(1, &ble)
+	check(false)
+	fake.state.Mode = 5
+	poll()
+	check(true)
+	fake.state.On = false
+	poll()
+	check(false)
+	fake.state.On = true
+	poll()
+	check(true)
+	d.UpdateHumidifierBLE(1, nil)
+	check(false)
+}
+
+func TestTargetRequiresBLEConfirmation(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	require.NoError(t, err)
+	defer h.Close()
+	fake := &fakeHumidityPower{state: switchbot.HumidifierState{On: true, Mode: 6}}
+	h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, fake}})
+	d := h.data
+	dev := humidifierDevice(1)
+	c := &CommunicationHandler{ctx: t.Context(), dataAccessor: d}
+	set := func(target byte) error {
+		_, err := c.SetProperties(dev, Properties{{EPC: 0xc0, EDT: []byte{target}}})
+		return err
+	}
+	_, err = d.syncPower(t.Context(), dev, nil)
+	require.NoError(t, err)
+	require.Error(t, set(55))
+	ble := switchbot.HumidifierReading{On: true, Mode: 6, Target: 50, Water: 1}
+	d.UpdateHumidifierBLE(1, &ble)
+	require.Error(t, set(0x70))
+	require.NoError(t, set(50))
+	fake.err = errors.New("status unavailable")
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = d.setHumidifierTarget(cancelled, dev, 55)
+	require.Error(t, err)
+	require.False(t, d.IsOffline(dev))
+	require.Error(t, set(55))
+	require.True(t, d.IsOffline(dev))
+	fake.err = nil
+	require.Error(t, set(55))
+	_, err = d.syncPower(t.Context(), dev, nil)
+	require.NoError(t, err)
+	require.False(t, d.IsOffline(dev))
+	fake.state.Mode = 5
+	require.Error(t, set(55))
+	fake.state.Mode = 6
+	require.Zero(t, fake.writes)
+	fake.sendTarget = func(mode, target byte) error {
+		require.Equal(t, byte(6), mode)
+		require.Equal(t, byte(55), target)
+		ble.Target = 55
+		d.UpdateHumidifierBLE(1, &ble)
+		return errors.New("lost POST response")
+	}
+	require.NoError(t, set(55))
+	require.Equal(t, 1, fake.writes)
+	fake.sendTarget = func(mode, target byte) error {
+		d.UpdateHumidifierBLE(1, nil)
+		return nil
+	}
+	require.ErrorIs(t, set(50), switchbot.ErrDifferentState)
+	require.False(t, d.IsOffline(dev))
+	require.Equal(t, 2, fake.writes)
+}
+
+func TestTargetWaitsForFreshAdvertisement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, confirm := range []bool{true, false} {
+			h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+			require.NoError(t, err)
+			fake := &fakeHumidityPower{state: switchbot.HumidifierState{On: true, Mode: 5}}
+			h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, fake}})
+			d := h.data
+			dev := humidifierDevice(1)
+			_, err = d.syncPower(t.Context(), dev, nil)
+			require.NoError(t, err)
+			ble := switchbot.HumidifierReading{On: true, Mode: 5, Target: 50, Water: 1}
+			d.UpdateHumidifierBLE(1, &ble)
+			fake.sendTarget = func(mode, target byte) error {
+				require.Equal(t, byte(5), mode)
+				go func() {
+					time.Sleep(time.Second)
+					ble.Water = 2
+					d.UpdateHumidifierBLE(1, &ble)
+					if confirm {
+						time.Sleep(time.Second)
+						ble.Target = int(target)
+						d.UpdateHumidifierBLE(1, &ble)
+					}
+				}()
+				return nil
+			}
+			_, err = d.setHumidifierTarget(t.Context(), dev, 55)
+			if confirm {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, switchbot.ErrDifferentState)
+			}
+			require.Equal(t, 1, fake.writes)
+			require.False(t, d.IsOffline(dev))
+			h.Close()
+		}
+	})
 }

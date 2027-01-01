@@ -14,6 +14,7 @@ import (
 type HumidifierPower interface {
 	Read(context.Context) (switchbot.HumidifierState, error)
 	Set(context.Context, byte, byte) (switchbot.HumidifierState, error)
+	SetTarget(context.Context, switchbot.HumidifierState, byte) error
 }
 
 type Humidifier struct {
@@ -25,6 +26,11 @@ type Humidifier struct {
 type cloudHumidifier struct {
 	Humidifier
 	mu sync.Mutex
+	// BLE updates must run while a command holds mu waiting for its readback.
+	reportMu sync.Mutex
+	cloud    switchbot.HumidifierState
+	ble      switchbot.HumidifierReading
+	changed  chan struct{}
 }
 
 func humidifierDevice(n byte) IPAndEOJ {
@@ -104,14 +110,28 @@ func (d *DataManagementHandler) syncPower(parent context.Context, dev IPAndEOJ, 
 	if state.Mode > 0 {
 		props[2].EDT = []byte{state.Mode}
 	}
-	set := PropertyMap{0x80: {}, 0x81: {}, 0xc1: {}}
-	if state.Mode != 0 {
-		set.Set(0xf0)
-	}
-	props = append(props, Property{EPC: echonet_lite.EPCSetPropertyMap, EDT: set.Encode()})
+	m.reportMu.Lock()
+	defer m.reportMu.Unlock()
+	m.cloud = state
+	props = append(props, m.setMap())
 	d.RegisterProperties(dev, props)
 	d.SetOffline(dev, false)
 	return DeviceAndProperties{Device: dev, Properties: props}, err
+}
+
+func (m *cloudHumidifier) targetAvailable() bool {
+	return m.cloud.On && m.ble.On && m.cloud.Mode == m.ble.Mode && (m.ble.Mode == 5 || m.ble.Mode == 6) && m.ble.Target >= 0 && m.ble.Target <= 100
+}
+
+func (m *cloudHumidifier) setMap() Property {
+	set := PropertyMap{0x80: {}, 0x81: {}, 0xc1: {}}
+	if m.cloud.Mode != 0 {
+		set.Set(0xf0)
+	}
+	if m.targetAvailable() {
+		set.Set(0xc0)
+	}
+	return Property{EPC: echonet_lite.EPCSetPropertyMap, EDT: set.Encode()}
 }
 
 func (d *DataManagementHandler) PollHumidifiers(ctx context.Context) {
@@ -144,6 +164,9 @@ func (h *CommunicationHandler) setHumidifier(dev IPAndEOJ, props Properties) (De
 		return h.setSensorLocation(dev, props)
 	}
 	v := p.EDT[0]
+	if p.EPC == 0xc0 {
+		return d.setHumidifierTarget(h.ctx, dev, v)
+	}
 	native := p.EPC == 0xf0 && v >= 1 && v <= 7 && d.HasEPCInPropertyMap(dev, SetPropertyMap, 0xf0)
 	if !(native || p.EPC == 0x80 && (v == 0x30 || v == 0x31) || p.EPC == 0xc1 && (v == 0x31 || v == 0x32 || v == 0x33 || v == 0x70)) {
 		return DeviceAndProperties{}, errors.New("unsupported humidifier setting")
@@ -151,11 +174,12 @@ func (h *CommunicationHandler) setHumidifier(dev IPAndEOJ, props Properties) (De
 	return d.syncPower(h.ctx, dev, &p)
 }
 
-// UpdateHumidifierBLE never changes cloud reachability, power or the set map.
+// UpdateHumidifierBLE never changes cloud reachability or power.
 // The receiver calls this serially on changed readings and on expiry (nil).
 func (d *DataManagementHandler) UpdateHumidifierBLE(n byte, reading *switchbot.HumidifierReading) {
 	dev := humidifierDevice(n)
-	if d.humidifiers[dev.EOJ] == nil {
+	m := d.humidifiers[dev.EOJ]
+	if m == nil {
 		return
 	}
 	props := Properties{{EPC: 0xc0}, {EPC: 0xc5}}
@@ -181,5 +205,85 @@ func (d *DataManagementHandler) UpdateHumidifierBLE(n byte, reading *switchbot.H
 		get.Set(0xc5)
 		props = append(props, Property{EPC: echonet_lite.EPCGetPropertyMap, EDT: get.Encode()})
 	}
+	m.reportMu.Lock()
+	defer m.reportMu.Unlock()
+	wasAvailable := m.targetAvailable()
+	m.ble = switchbot.HumidifierReading{}
+	if reading != nil {
+		m.ble = *reading
+	}
+	if wasAvailable != m.targetAvailable() {
+		props = append(props, m.setMap())
+	}
 	d.RegisterProperties(dev, props)
+	if m.changed != nil {
+		close(m.changed)
+		m.changed = nil
+	}
+}
+
+// Keep cloud commands serialized, but allow BLE reports to arrive during a POST.
+func (d *DataManagementHandler) setHumidifierTarget(parent context.Context, dev IPAndEOJ, target byte) (DeviceAndProperties, error) {
+	m := d.humidifiers[dev.EOJ]
+	if m == nil || !dev.IP.Equal(net.ParseIP(sensorNodeAddress)) || !switchbot.ValidTarget(target) {
+		return DeviceAndProperties{}, errors.New("invalid humidifier target")
+	}
+	if !m.mu.TryLock() {
+		return DeviceAndProperties{}, errors.New("humidifier busy")
+	}
+	defer m.mu.Unlock()
+	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
+	defer cancel()
+	if d.IsOffline(dev) || !d.HasEPCInPropertyMap(dev, SetPropertyMap, 0xc0) {
+		return DeviceAndProperties{}, errors.New("target humidity unavailable")
+	}
+	before, err := m.Power.Read(ctx)
+	if err != nil {
+		if parent.Err() == nil {
+			d.SetOffline(dev, true)
+		}
+		return DeviceAndProperties{}, err
+	}
+	mode, old, _ := m.targetSnapshot()
+	if !before.On || mode == 0 || mode != before.Mode {
+		return DeviceAndProperties{}, errors.New("humidifier mode changed")
+	}
+	if old != int(target) {
+		post, stop := context.WithTimeout(ctx, 3*time.Second)
+		// Even a timed-out request may have reached the appliance. Do not retry.
+		postErr := m.Power.SetTarget(post, before, target)
+		stop()
+		for {
+			current, value, changed := m.targetSnapshot()
+			if current != mode {
+				return DeviceAndProperties{}, switchbot.ErrDifferentState
+			}
+			if value == int(target) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				if postErr != nil {
+					return DeviceAndProperties{}, postErr
+				}
+				return DeviceAndProperties{}, switchbot.ErrDifferentState
+			case <-changed:
+			}
+		}
+	}
+	return DeviceAndProperties{Device: dev, Properties: Properties{{EPC: 0xc0, EDT: []byte{target}}}}, nil
+}
+
+// Return the reading and its change signal under the same lock to avoid
+// missing an advertisement between checking the value and waiting.
+func (m *cloudHumidifier) targetSnapshot() (mode byte, target int, changed <-chan struct{}) {
+	m.reportMu.Lock()
+	defer m.reportMu.Unlock()
+	if !m.targetAvailable() {
+		return 0, -1, nil
+	}
+	if m.changed == nil {
+		m.changed = make(chan struct{})
+	}
+	return m.ble.Mode, m.ble.Target, m.changed
 }
