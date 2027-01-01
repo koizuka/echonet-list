@@ -134,7 +134,10 @@ export function DeviceCard({
   const primaryProps = getSortedPrimaryProperties(device).filter(([epc, value]) => {
     if (!device.cloudName) return true;
     if (epc === 'C1') return !nativeMode;
-    if (epc === 'C0') return value.number != null && ['sleep', 'humidity'].includes(device.properties.F0?.string ?? '');
+    if (epc === 'C0') {
+      const mode = device.properties.F0?.string;
+      return value.number != null && (!mode || mode === 'sleep' || mode === 'humidity');
+    }
     if (epc === 'C5') return !!value.string;
     return epc !== 'B4' || !!value.EDT || value.number != null;
   });

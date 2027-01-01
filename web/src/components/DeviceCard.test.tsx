@@ -106,7 +106,12 @@ describe('DeviceCard', () => {
     const { rerender } = render(card('sleep', true));
     expect(screen.getByText('50%')).toBeInTheDocument();
     expect(screen.getByText('少')).toBeInTheDocument();
-    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    const mode = screen.getByRole('combobox');
+    const target = screen.getByText('50%');
+    expect(mode.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(target.compareDocumentPosition(screen.getByText('少')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    rerender(card('', true));
+    expect(screen.getByText('50%')).toBeInTheDocument();
     if (expanded) expect(screen.getByText('SwitchBot中継 · クラウドAPI + BLE')).toBeInTheDocument();
     rerender(card('level1', true));
     expect(screen.queryByText('50%')).toBeNull();

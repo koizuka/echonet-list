@@ -137,3 +137,16 @@ func TestHumidifierBLEExpiry(t *testing.T) {
 		t.Fatal("missing humidifier")
 	}
 }
+
+func TestValidateMeterAddresses(t *testing.T) {
+	humidifiers, err := switchbot.NewMeters(map[string]int{"AA:BB:CC:DD:EE:FF": 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if validateMeterAddresses(switchbot.Catalog{"aabbccddeeff": {Instance: 2}}, humidifiers) == nil {
+		t.Fatal("duplicate physical device accepted")
+	}
+	if err := validateMeterAddresses(switchbot.Catalog{"aabbccddee00": {Instance: 1}}, humidifiers); err != nil {
+		t.Fatal(err)
+	}
+}

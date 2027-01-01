@@ -71,6 +71,9 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 			path = catalogFile
 		}
 		catalog, err = switchbot.LoadCatalog(path, cfg.SwitchBot.Meters)
+		if err == nil {
+			err = validateMeterAddresses(catalog, humidifierBLE)
+		}
 		if err != nil {
 			return nil, err
 		}
