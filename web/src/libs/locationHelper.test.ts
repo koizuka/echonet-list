@@ -319,10 +319,19 @@ describe('locationHelper', () => {
       expect(dashboardDevices).not.toContain(devices.nodeProfile);
     });
 
-    it('should return both power-controllable devices for "Dashboard" tab', () => {
-      const dashboardDevices = getDevicesForTab('Dashboard', devices, groups);
-
-      expect(dashboardDevices).toHaveLength(2);
+    it('includes only devices with writable power in a mixed dashboard', () => {
+      const meter = createDevice('127.0.0.110', '0011:1', 'on');
+      meter.properties['9E'] = { EDT: btoa(String.fromCharCode(1, 0x81)) };
+      const bitmap = createDevice('192.168.1.4', '0130:2', 'off');
+      bitmap.properties['9E'] = { EDT: btoa(String.fromCharCode(16, ...Array(16).fill(1))) };
+      const readOnlyPower = createDevice('192.168.1.5', '0130:3', 'on');
+      readOnlyPower.properties['9E'] = { EDT: btoa(String.fromCharCode(16, ...Array(16).fill(0x80))) };
+      const mixed = { ...devices, meter, bitmap, readOnlyPower };
+      const expected = [devices.device1, devices.device2, bitmap];
+      for (const result of [getDevicesForTab('Dashboard', mixed, groups), Object.values(getDashboardDevicesGroupedByLocation(mixed)).flat()]) {
+        expect(result).toHaveLength(expected.length);
+        expect(result).toEqual(expect.arrayContaining(expected));
+      }
     });
 
     it('should exclude Node Profile devices from location tabs', () => {
