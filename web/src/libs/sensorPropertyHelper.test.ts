@@ -17,6 +17,14 @@ import {
 import type { PropertyValue } from '@/hooks/types';
 
 describe('sensorPropertyHelper', () => {
+  it('shows standalone sensors and colors signed decimal temperatures', () => {
+    expect(getSensorIcon('0011', 'E0')).toBe(Thermometer);
+    expect(getSensorIcon('0012', 'E0')).toBe(Droplets);
+    expect(getSensorIconColor('0011', 'E0', { string: '-2.5℃' })).toBe('text-blue-600');
+    expect(getSensorIconColor('0011', 'E0', { string: '30.1℃' })).toBe('text-red-600');
+    expect(getSensorIconColor('0012', 'E0', { number: 80 })).toBe('text-muted-foreground');
+  });
+
   describe('isSensorProperty', () => {
     it('should return true for valid sensor properties with classCode:EPC format', () => {
       // Air Conditioner sensors

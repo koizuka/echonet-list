@@ -11,6 +11,8 @@ import type { PropertyValue } from '@/hooks/types';
 
 // Sensor property EPCs and their corresponding icons using classCode:EPC format
 export const SENSOR_PROPERTY_ICONS: Record<string, LucideIcon> = {
+  '0011:E0': Thermometer,
+  '0012:E0': Droplets,
   // Air Conditioner (0130) sensors
   '0130:BB': Thermometer,  // Room temperature
   '0130:BE': CloudSun,     // Outside temperature
@@ -25,6 +27,7 @@ export const SENSOR_PROPERTY_ICONS: Record<string, LucideIcon> = {
 
 // Temperature sensor EPCs (for color calculation)
 const TEMPERATURE_SENSOR_EPCS = new Set([
+  '0011:E0',
   '0130:BB', '0130:BE',  // Air Conditioner temperature sensors
   '027B:E2', '027B:E3', '027B:F3', '027B:F4'  // Floor Heating temperature sensors
 ]);
@@ -81,6 +84,11 @@ export function getSensorIconColor(classCode: string, epc: string, value: Proper
     return 'text-muted-foreground';
   }
   
+  // Decimal temperatures are serialized as formatted strings by the Go server.
+  if (classCode === '0011' && value.number === undefined && value.string?.match(/^-?\d+\.\d℃$/)) {
+    return getTemperatureColor(Number.parseFloat(value.string));
+  }
+
   // Must have a numeric value
   if (value.number === undefined) {
     return 'text-muted-foreground';

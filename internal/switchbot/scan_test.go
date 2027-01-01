@@ -90,3 +90,22 @@ func TestAlternateIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestManufacturerOnly(t *testing.T) {
+	m := append(make([]byte, 8), 4, 0x82, 61)
+	for _, tc := range []struct {
+		s, m      []byte
+		confirmed bool
+		want      string
+	}{
+		{nil, m, true, "Unknown 2.4 61 -"},
+		{nil, m, false, "Unknown"},
+		{nil, m[:10], true, "Unknown"},
+		{[]byte{0x76}, m, true, "Unknown(0x76)"},
+		{nil, append(make([]byte, 8), 12, 0x82, 61), true, "Unknown - - -"},
+	} {
+		if got := strings.Join(strings.Fields(decodeCandidate(tc.s, tc.m, tc.confirmed)), " "); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}

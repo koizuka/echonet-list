@@ -3,6 +3,7 @@ package switchbot
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"slices"
@@ -21,7 +22,11 @@ const (
 
 type props = map[string]dbus.Variant
 
-func Scan(duration time.Duration, addresses bool) error {
+func Scan(duration time.Duration, addresses bool, addr net.HardwareAddr) error {
+	var confirmed dbus.ObjectPath
+	if len(addr) == 6 {
+		confirmed = dbus.ObjectPath(adapter + "/dev_" + strings.ToUpper(strings.ReplaceAll(addr.String(), ":", "_")))
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	stats := map[dbus.ObjectPath]timing{}
@@ -29,7 +34,7 @@ func Scan(duration time.Duration, addresses bool) error {
 	var start time.Time
 	err := discover(ctx, func() { start = time.Now() }, duration, func(ev *dbus.Signal) { collect(seen, ev, stats, time.Now()) })
 	if err == nil {
-		printResults(seen, addresses, stats, start, time.Now())
+		printResults(seen, addresses, stats, start, time.Now(), confirmed)
 	}
 	return err
 }
@@ -126,7 +131,7 @@ func advertisement(p props) ([]byte, []byte) {
 	return data, m
 }
 
-func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus.ObjectPath]timing, start, end time.Time) {
+func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus.ObjectPath]timing, start, end time.Time, confirmed dbus.ObjectPath) {
 	var rows []string
 	for path, p := range seen {
 		data, m := advertisement(p)
@@ -137,7 +142,7 @@ func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus
 		if n, ok := p["RSSI"].Value().(int16); ok {
 			rssi = fmt.Sprint(n)
 		}
-		row := fmt.Sprintf("%-34s %s", decode(data, m), rssi)
+		row := fmt.Sprintf("%-34s %s", decodeCandidate(data, m, path == confirmed), rssi)
 		row += stats[path].summary(start, end)
 		if addresses {
 			row += " " + strings.ReplaceAll(strings.TrimPrefix(string(path), adapter+"/dev_"), "_", ":")
@@ -154,11 +159,16 @@ func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus
 
 // https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/meter.md
 func decode(s, m []byte) string {
-	if len(s) == 0 {
+	return decodeCandidate(s, m, false)
+}
+func decodeCandidate(s, m []byte, confirmed bool) string {
+	if len(s) == 0 && (!confirmed || len(m) < 11) {
 		return "Unknown"
 	}
 	model := meterModel(s)
-	if model == "" {
+	if len(s) == 0 {
+		model = "Unknown"
+	} else if model == "" {
 		return fmt.Sprintf("Unknown(0x%02x)", s[0]&0x7f)
 	}
 	battery := "-"
