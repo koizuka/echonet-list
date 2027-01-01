@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"sort"
@@ -626,9 +627,14 @@ func (d Devices) SaveToFile(filename string) error {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 
+	data := d.data
+	if node, ok := data[sensorNodeAddress]; ok && bytes.Equal(node[echonet_lite.NodeProfileObject][echonet_lite.EPC_NPO_IDNumber].EDT, sensorIdentity().EDT) {
+		data = maps.Clone(data)
+		delete(data, sensorNodeAddress)
+	}
 	fileData := DevicesFileFormat{
 		Version: currentDevicesFileVersion,
-		Data:    d.data,
+		Data:    data,
 	}
 
 	jsonData, err := json.Marshal(fileData)

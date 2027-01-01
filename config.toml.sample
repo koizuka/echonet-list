@@ -68,3 +68,9 @@ pid_file = ""
 # name = "東京"
 # office = "130000"
 # area = "130010"
+
+# SwitchBot 温湿度計 (Linux / BlueZ、任意)。詳細は docs/switchbot.md。
+# 左辺は BLE アドレス、右辺は履歴を紐づける固定の番号。実機の値は公開しないこと。
+# [switchbot.meters]
+# "AA:BB:CC:DD:EE:01" = 1
+# "AABBCCDDEE02" = 2

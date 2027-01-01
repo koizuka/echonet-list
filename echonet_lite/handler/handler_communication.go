@@ -536,6 +536,9 @@ func (h *CommunicationHandler) onGetPropertyMap(device IPAndEOJ, success bool, p
 
 // GetSelfNodeInstanceListS は、SelfNodeInstanceListSプロパティを取得する
 func (h *CommunicationHandler) GetSelfNodeInstanceListS(ip net.IP, isMulti bool) error {
+	if isSensorNode(h.dataAccessor, ip) {
+		return nil
+	}
 	// broadcastの場合、1秒無通信で完了とする
 	// タイマーを作る
 	var timer *time.Timer
@@ -574,6 +577,9 @@ func (h *CommunicationHandler) GetSelfNodeInstanceListS(ip net.IP, isMulti bool)
 
 // GetGetPropertyMap は、GetPropertyMapプロパティを取得する
 func (h *CommunicationHandler) GetGetPropertyMap(device IPAndEOJ) error {
+	if isSensorNode(h.dataAccessor, device.IP) {
+		return nil
+	}
 	return h.session.StartGetPropertiesWithRetry(h.ctx, device, []EPCType{echonet_lite.EPCGetPropertyMap}, h.onGetPropertyMap)
 }
 
@@ -597,6 +603,20 @@ func (h *CommunicationHandler) Discover() error {
 // GetProperties は、プロパティ値を取得する
 // 成功時には ip, eoj と properties を返す
 func (h *CommunicationHandler) GetProperties(device IPAndEOJ, EPCs []EPCType, skipValidation bool) (DeviceAndProperties, error) {
+	if isSensorNode(h.dataAccessor, device.IP) {
+		if h.dataAccessor.IsOffline(device) {
+			return DeviceAndProperties{}, fmt.Errorf("sensor offline")
+		}
+		result := DeviceAndProperties{Device: device}
+		for _, epc := range EPCs {
+			p, ok := h.dataAccessor.GetProperty(device, epc)
+			if !ok {
+				return DeviceAndProperties{}, fmt.Errorf("sensor property %02X unavailable", epc)
+			}
+			result.Properties = append(result.Properties, *p)
+		}
+		return result, nil
+	}
 	// 結果を格納する変数
 	var result DeviceAndProperties
 
@@ -643,6 +663,9 @@ func (h *CommunicationHandler) GetProperties(device IPAndEOJ, EPCs []EPCType, sk
 
 // SetProperties は、ユーザーの操作でプロパティ値を設定する
 func (h *CommunicationHandler) SetProperties(device IPAndEOJ, properties Properties) (DeviceAndProperties, error) {
+	if isSensorNode(h.dataAccessor, device.IP) {
+		return DeviceAndProperties{}, fmt.Errorf("local sensors are read-only")
+	}
 	if _, ok := properties.FindEPC(echonet_lite.EPCInstallationLocation); ok && h.deviceLocations != nil {
 		defer h.deviceLocations.lockDevice(device)()
 	}
@@ -740,6 +763,9 @@ func (h *CommunicationHandler) UpdateProperties(criteria FilterCriteria, force b
 	// デバイスをIP+classCodeでグループ化し、ブロードキャスト可能なものと個別処理が必要なものに分類
 	deviceGroups := make(map[string][]IPAndEOJ) // key: "IP:classCode"
 	for _, device := range filtered.ListIPAndEOJ() {
+		if isSensorNode(h.dataAccessor, device.IP) {
+			continue
+		}
 		key := fmt.Sprintf("%s:%04X", device.IP.String(), uint16(device.EOJ.ClassCode()))
 		deviceGroups[key] = append(deviceGroups[key], device)
 	}
