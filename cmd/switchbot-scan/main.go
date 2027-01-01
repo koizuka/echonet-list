@@ -4,6 +4,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"slices"
@@ -25,18 +26,28 @@ type props = map[string]dbus.Variant
 func main() {
 	duration := flag.Duration("duration", 30*time.Second, "scan time")
 	addresses := flag.Bool("addresses", false, "include Bluetooth addresses in output")
+	meter := flag.String("meter", "", "confirmed meter address for manufacturer-only advertisements")
 	flag.Parse()
+	var confirmed dbus.ObjectPath
+	if *meter != "" {
+		addr, err := net.ParseMAC(*meter)
+		if err != nil || len(addr) != 6 {
+			fmt.Fprintln(os.Stderr, "expected a six-byte meter address")
+			os.Exit(2)
+		}
+		confirmed = dbus.ObjectPath(adapter + "/dev_" + strings.ToUpper(strings.ReplaceAll(addr.String(), ":", "_")))
+	}
 	if *duration <= 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := scan(*duration, *addresses); err != nil {
+	if err := scan(*duration, *addresses, confirmed); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func scan(duration time.Duration, addresses bool) error {
+func scan(duration time.Duration, addresses bool, confirmed dbus.ObjectPath) error {
 	c, err := dbus.ConnectSystemBus()
 	if err != nil {
 		return err
@@ -85,7 +96,7 @@ loop:
 			}
 		}
 	}
-	printResults(seen, addresses, stats, start, time.Now())
+	printResults(seen, addresses, stats, start, time.Now(), confirmed)
 	return nil
 }
 
@@ -135,7 +146,7 @@ func advertisement(p props) ([]byte, []byte) {
 	return data, m
 }
 
-func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus.ObjectPath]timing, start, end time.Time) {
+func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus.ObjectPath]timing, start, end time.Time, confirmed dbus.ObjectPath) {
 	var rows []string
 	for path, p := range seen {
 		data, m := advertisement(p)
@@ -146,7 +157,7 @@ func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus
 		if n, ok := p["RSSI"].Value().(int16); ok {
 			rssi = fmt.Sprint(n)
 		}
-		row := fmt.Sprintf("%-34s %s", decode(data, m), rssi)
+		row := fmt.Sprintf("%-34s %s", decodeCandidate(data, m, path == confirmed), rssi)
 		row += stats[path].summary(start, end)
 		if addresses {
 			row += " " + strings.ReplaceAll(strings.TrimPrefix(string(path), adapter+"/dev_"), "_", ":")
@@ -163,7 +174,14 @@ func printResults(seen map[dbus.ObjectPath]props, addresses bool, stats map[dbus
 
 // https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/meter.md
 func decode(s, m []byte) string {
+	return decodeCandidate(s, m, false)
+}
+
+func decodeCandidate(s, m []byte, confirmed bool) string {
 	if len(s) == 0 {
+		if confirmed && len(m) >= 11 {
+			return displayReading("Unknown", nil, m)
+		}
 		return "Unknown"
 	}
 	id := s[0] & 0x7f
@@ -183,6 +201,10 @@ func decode(s, m []byte) string {
 	default:
 		return fmt.Sprintf("Unknown(0x%02x)", id)
 	}
+	return displayReading(model, s, m)
+}
+
+func displayReading(model string, s, m []byte) string {
 	battery := "-"
 	if len(s) >= 3 && s[2]&127 <= 100 {
 		battery = fmt.Sprint(s[2] & 127)
