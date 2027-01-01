@@ -2,26 +2,33 @@ package handler
 
 import (
 	"context"
+	"echonet-list/internal/switchbot"
 	"errors"
+	"github.com/stretchr/testify/require"
 	"path/filepath"
 	"testing"
-
-	"github.com/stretchr/testify/require"
 )
 
 type fakeHumidityPower struct {
-	on     bool
-	err    error
-	writes int
+	state         switchbot.HumidifierState
+	err           error
+	writes, reads int
 }
 
-func (f *fakeHumidityPower) Read(context.Context) (bool, error) { return f.on, f.err }
-func (f *fakeHumidityPower) Set(_ context.Context, on bool) error {
+func (f *fakeHumidityPower) Read(context.Context) (switchbot.HumidifierState, error) {
+	f.reads++
+	return f.state, f.err
+}
+func (f *fakeHumidityPower) Set(_ context.Context, epc, value byte) (switchbot.HumidifierState, error) {
 	f.writes++
 	if f.err == nil {
-		f.on = on
+		if epc == 0x80 {
+			f.state.On = value == 0x30
+		} else {
+			f.state.Level = value
+		}
 	}
-	return f.err
+	return f.state, f.err
 }
 
 func TestHumidifierGateway(t *testing.T) {
@@ -32,40 +39,50 @@ func TestHumidifierGateway(t *testing.T) {
 	l := NewDeviceLocations(filepath.Join(t.TempDir(), "loc.json"))
 	d.sensorLocations = l
 	c := &CommunicationHandler{ctx: t.Context(), dataAccessor: d, deviceLocations: l}
-	first, second := &fakeHumidityPower{on: true}, &fakeHumidityPower{}
-	h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, first}, 2: {"Room", []byte{66}, second}})
-	d.RegisterSensors([]byte{1})
-	dev := humidifierDevice(1)
-	require.True(t, d.IsOffline(dev))
-	_, ok := d.GetProperty(dev, 0x80)
-	require.False(t, ok)
-	_, err = d.syncPower(t.Context(), dev, nil)
-	require.NoError(t, err)
-	require.False(t, d.IsOffline(dev))
-	require.Zero(t, first.writes)
-	require.True(t, d.HasEPCInPropertyMap(dev, SetPropertyMap, 0x80))
-	for _, props := range []Properties{nil, {{EPC: 0x80, EDT: []byte{0}}}, {{EPC: 0x80, EDT: []byte{0x31}}, {EPC: 0x81, EDT: []byte{10}}}, {{EPC: 0xc1, EDT: []byte{0x31}}}} {
-		_, err = c.SetProperties(dev, props)
+	mocks := []*fakeHumidityPower{{state: switchbot.HumidifierState{On: true, Mode: 5, Humidity: 42}}, {state: switchbot.HumidifierState{On: true, Level: 0x70}}}
+	h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, mocks[0]}, 2: {"Room", []byte{66}, mocks[1]}})
+	d.RegisterSensors([]byte{1, 2})
+	for i, m := range mocks {
+		n := byte(i + 1)
+		dev := humidifierDevice(n)
+		require.True(t, d.IsOffline(dev))
+		_, ok := d.GetProperty(dev, 0x80)
+		require.False(t, ok)
+		_, err = d.syncPower(t.Context(), dev, nil)
+		require.NoError(t, err)
+		require.False(t, d.IsOffline(dev))
+		require.Zero(t, m.writes)
+		require.True(t, d.HasEPCInPropertyMap(dev, SetPropertyMap, 0x80))
+		require.True(t, d.HasEPCInPropertyMap(dev, SetPropertyMap, 0xc1))
+		for _, props := range []Properties{nil, {{EPC: 0x80, EDT: []byte{0}}}, {{EPC: 0x80, EDT: []byte{0x31}}, {EPC: 0x81, EDT: []byte{10}}}, {{EPC: 0xc1, EDT: []byte{0x71}}}, {{EPC: 0xc0, EDT: []byte{50}}}} {
+			_, err = c.SetProperties(dev, props)
+			require.Error(t, err)
+		}
+		_, err = c.SetProperties(dev, Properties{{EPC: 0x81, EDT: []byte{11 + n}}})
+		require.NoError(t, err)
+		loc, _ := d.GetProperty(sensorPair(n)[0], 0x81)
+		require.Equal(t, []byte{0}, loc.EDT)
+		loc, _ = d.GetProperty(dev, 0x81)
+		require.Equal(t, []byte{11 + n}, loc.EDT)
+		require.Zero(t, m.writes)
+		_, err = c.SetProperties(dev, Properties{{EPC: 0xc1, EDT: []byte{0x32}}})
+		require.NoError(t, err)
+		require.Equal(t, byte(0x32), m.state.Level)
+		_, err = c.SetProperties(dev, Properties{{EPC: 0x80, EDT: []byte{0x31}}})
+		require.NoError(t, err)
+		require.Equal(t, 2, m.writes)
+		m.err = errors.New("offline")
+		_, err = c.SetProperties(dev, Properties{{EPC: 0x80, EDT: []byte{0x30}}})
 		require.Error(t, err)
+		require.True(t, d.IsOffline(dev))
+		power, _ := d.GetProperty(dev, 0x80)
+		require.Equal(t, []byte{0x31}, power.EDT)
+		m.err = nil
 	}
-	_, err = c.SetProperties(dev, Properties{{EPC: 0x81, EDT: []byte{11}}})
-	require.NoError(t, err)
-	loc, _ := d.GetProperty(sensorPair(1)[0], 0x81)
-	require.Equal(t, []byte{0}, loc.EDT)
-	require.Zero(t, first.writes)
-	_, err = c.SetProperties(dev, Properties{{EPC: 0x80, EDT: []byte{0x31}}})
-	require.NoError(t, err)
-	require.Equal(t, 1, first.writes)
-	require.Zero(t, second.writes)
-	first.err = errors.New("offline")
-	_, err = c.SetProperties(dev, Properties{{EPC: 0x80, EDT: []byte{0x30}}})
-	require.Error(t, err)
-	require.True(t, d.IsOffline(dev))
-	power, _ := d.GetProperty(dev, 0x80)
-	require.Equal(t, []byte{0x31}, power.EDT)
-	first.err = nil
-	_, err = d.syncPower(t.Context(), dev, nil)
-	require.NoError(t, err)
-	require.False(t, d.IsOffline(dev))
-	require.Equal(t, 2, first.writes)
+	require.NoError(t, c.UpdateProperties(FilterCriteria{}, true))
+	for i, m := range mocks {
+		require.False(t, d.IsOffline(humidifierDevice(byte(i+1))))
+		require.Equal(t, 3, m.writes)
+		require.Equal(t, 2, m.reads)
+	}
 }

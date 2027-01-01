@@ -777,7 +777,7 @@ func (h *CommunicationHandler) UpdateProperties(criteria FilterCriteria, force b
 	deviceGroups := make(map[string][]IPAndEOJ) // key: "IP:classCode"
 	for _, device := range filtered.ListIPAndEOJ() {
 		if isSensorNode(h.dataAccessor, device.IP) {
-			if force && device.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode && criteria.Device.IP != nil && criteria.Device.ClassCode != nil && criteria.Device.InstanceCode != nil {
+			if force && device.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode {
 				if d, ok := h.dataAccessor.(*DataManagementHandler); ok {
 					if _, err := d.syncPower(h.ctx, device, nil); err != nil {
 						storeError(err)

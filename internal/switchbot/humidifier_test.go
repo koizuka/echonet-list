@@ -2,68 +2,104 @@ package switchbot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"testing"
-	"time"
-
 	api "github.com/nasa9084/go-switchbot/v5"
 	"github.com/stretchr/testify/require"
+	"strconv"
+	"testing"
+	"time"
 )
 
 type fakeCloud struct {
-	status   api.DeviceStatus
-	err      error
-	commands []string
-	readErr  error
+	statuses []api.DeviceStatus
+	commands []api.DeviceCommandRequest
+	reads    int
+	postErr  error
 }
 
 func (c *fakeCloud) Status(ctx context.Context, id string) (api.DeviceStatus, error) {
-	return c.status, c.readErr
+	c.reads++
+	return c.statuses[min(c.reads, len(c.statuses))-1], nil
 }
 func (c *fakeCloud) Command(ctx context.Context, id string, cmd api.Command) error {
-	name := cmd.Request().Command
-	c.commands = append(c.commands, name)
-	if c.err == nil {
-		if name == "turnOn" {
-			c.status.Power = "on"
-		} else {
-			c.status.Power = "off"
-		}
-	}
-	return c.err
+	c.commands = append(c.commands, cmd.Request())
+	return c.postErr
 }
 
 func TestHumidifierPower(t *testing.T) {
 	for _, typ := range []api.PhysicalDeviceType{api.Humidifier, api.EvaporativeHumidifier} {
 		t.Run(string(typ), func(t *testing.T) {
-			c := &fakeCloud{status: api.DeviceStatus{ID: "aabbccddeeff", Type: typ, Power: "off"}}
+			off := api.DeviceStatus{ID: "aabbccddeeff", Type: typ, Power: "off"}
+			on := off
+			on.Power = "on"
+			c := &fakeCloud{statuses: []api.DeviceStatus{off, on, on, on, off}}
 			h := Humidifier{id: "AABBCCDDEEFF", client: c}
-			on, err := h.Read(t.Context())
+			v, err := h.Set(t.Context(), 0x80, 0x30)
 			require.NoError(t, err)
-			require.False(t, on)
-			require.Empty(t, c.commands)
-			require.NoError(t, h.Set(t.Context(), true))
-			require.NoError(t, h.Set(t.Context(), true))
-			require.NoError(t, h.Set(t.Context(), false))
-			require.Equal(t, []string{"turnOn", "turnOff"}, c.commands)
+			require.True(t, v.On)
+			require.Equal(t, 2, c.reads)
+			_, err = h.Set(t.Context(), 0x80, 0x30)
+			require.NoError(t, err)
+			require.Len(t, c.commands, 1)
+			c.postErr = errors.New("lost response")
+			v, err = h.Set(t.Context(), 0x80, 0x31)
+			require.NoError(t, err)
+			require.False(t, v.On)
+			require.Equal(t, 5, c.reads)
+			require.Len(t, c.commands, 2)
+			require.Equal(t, "turnOn", c.commands[0].Command)
+			require.Equal(t, "turnOff", c.commands[1].Command)
 		})
 	}
 }
 
 func TestHumidifierGuard(t *testing.T) {
 	for _, s := range []api.DeviceStatus{{ID: "other", Type: api.Humidifier, Power: "on"}, {ID: "a", Type: "Lock", Power: "on"}, {ID: "a", Type: api.Humidifier, Power: "unknown"}, {ID: "a", Type: api.Humidifier, Power: "on", OnlineStatus: api.CleanerOffline}} {
-		c := &fakeCloud{status: s}
+		c := &fakeCloud{statuses: []api.DeviceStatus{s}}
 		h := Humidifier{id: "a", client: c}
-		require.Error(t, h.Set(t.Context(), false))
+		_, err := h.Set(t.Context(), 0x80, 0x31)
+		require.Error(t, err)
 		require.Empty(t, c.commands)
 	}
-	c := &fakeCloud{status: api.DeviceStatus{ID: "a", Type: api.Humidifier, Power: "on"}, err: errors.New("failed")}
+	c := &fakeCloud{statuses: []api.DeviceStatus{{ID: "a", Type: api.Humidifier, Power: "off"}}}
 	h := Humidifier{id: "a", client: c}
-	require.Error(t, h.Set(t.Context(), false))
-	require.Len(t, c.commands, 1)
-	c.err = nil
-	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Millisecond)
+	_, err := h.Set(t.Context(), 0xc1, 0x31)
+	require.ErrorIs(t, err, ErrPowerOff)
+	require.Empty(t, c.commands)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	require.ErrorIs(t, h.Set(ctx, false), context.DeadlineExceeded)
-	require.Len(t, c.commands, 2)
+	_, err = h.Set(ctx, 0x80, 0x30)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Len(t, c.commands, 1)
+	require.GreaterOrEqual(t, c.reads, 3)
+}
+
+func TestHumidifierLevels(t *testing.T) {
+	for _, tc := range []struct {
+		level     byte
+		mode, eff int
+		param     string
+	}{{0x31, 4, 34, "101"}, {0x32, 3, 67, "102"}, {0x33, 1, 100, "103"}, {0x70, 7, 0, "auto"}} {
+		for _, evap := range []bool{false, true} {
+			status := api.DeviceStatus{ID: "a", Power: "on", Type: api.Humidifier, Humidity: 42}
+			param := tc.param
+			if evap {
+				status.Type = api.EvaporativeHumidifier
+				param = `{"mode":` + strconv.Itoa(tc.mode) + "}"
+			}
+			after := status
+			after.IsAuto = tc.level == 0x70
+			after.NebulizationEfficiency = tc.eff
+			require.NoError(t, json.Unmarshal([]byte(strconv.Itoa(tc.mode)), &after.Mode))
+			c := &fakeCloud{statuses: []api.DeviceStatus{status, after}}
+			h := Humidifier{id: "a", client: c}
+			v, err := h.Set(t.Context(), 0xc1, tc.level)
+			require.NoError(t, err)
+			require.Equal(t, tc.level, v.Level)
+			require.Equal(t, 42, v.Humidity)
+			require.Equal(t, 2, c.reads)
+			require.Equal(t, []api.DeviceCommandRequest{{Command: "setMode", CommandType: "command", Parameter: param}}, c.commands)
+		}
+	}
 }

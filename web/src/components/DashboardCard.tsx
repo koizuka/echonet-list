@@ -47,6 +47,9 @@ export function DashboardCard({
   const aliasInfo = deviceHasAlias(device, devices, aliases);
   const deviceName = aliasInfo.aliasName || device.cloudName || device.name;
   const texts = messages[getCurrentLocale()];
+  const cloudNotice = device.cloudName
+    ? (getCurrentLocale() === 'ja' ? 'SwitchBot の報告値（通電は未確認）' : 'SwitchBot report · mains power unverified')
+    : undefined;
 
   // Get operation status for on/off control
   const operationStatus = device.properties['80'];
@@ -125,7 +128,7 @@ export function DashboardCard({
               className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer text-left rounded-sm -m-1 p-1 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={onToggleExpand}
               aria-expanded={isExpanded}
-              aria-label={`${deviceName}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
+              aria-label={`${deviceName}${cloudNotice ? `, ${cloudNotice}` : ''}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
               data-testid={`dashboard-card-expandable-${device.ip}-${device.eoj}`}
             >
               <DeviceIcon device={device} classCode={classCode} className="flex-shrink-0" />
@@ -144,7 +147,7 @@ export function DashboardCard({
                     <span>{texts.offline}</span>
                   </span>
                 ) : device.cloudName ? (
-                  <span title={getCurrentLocale() === 'ja' ? 'SwitchBot の報告値（通電は未確認）' : 'SwitchBot report · mains power unverified'}>
+                  <span title={cloudNotice}>
                     {deviceName}
                   </span>
                 ) : statusItems.length > 0 ? (
@@ -162,6 +165,7 @@ export function DashboardCard({
           </TooltipTrigger>
           <TooltipContent>
             <p>{deviceName}</p>
+            {cloudNotice && <p>{cloudNotice}</p>}
             {alertText && <p>{alertText}</p>}
           </TooltipContent>
         </Tooltip>

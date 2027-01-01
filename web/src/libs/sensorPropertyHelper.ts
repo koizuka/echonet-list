@@ -13,6 +13,7 @@ import type { PropertyValue } from '@/hooks/types';
 export const SENSOR_PROPERTY_ICONS: Record<string, LucideIcon> = {
   '0011:E0': Thermometer,
   '0012:E0': Droplets,
+  '0139:B4': Droplets,
   // Air Conditioner (0130) sensors
   '0130:BB': Thermometer,  // Room temperature
   '0130:BE': CloudSun,     // Outside temperature

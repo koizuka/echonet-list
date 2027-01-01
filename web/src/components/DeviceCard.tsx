@@ -125,8 +125,13 @@ export function DeviceCard({
   };
 
   // Get primary properties in sorted order (Operation Status first)
-  const primaryProps = getSortedPrimaryProperties(device);
-  const secondaryProps = Object.entries(device.properties).filter(([epc]) => 
+  const primaryProps = getSortedPrimaryProperties(device).filter(([epc, value]) =>
+    !(device.cloudName && epc === 'B4' && !value.EDT && value.number == null)
+  );
+  const canEdit = (epc: string) => isConnected && !device.isOffline &&
+    !(device.cloudName && epc === 'C1' && device.properties['80']?.string !== 'on');
+  const secondaryProps = Object.entries(device.properties).filter(([epc, value]) =>
+    !(device.cloudName && epc === 'F0' && !value.string) &&
     !isPropertyPrimary(epc, classCode)
   );
 
@@ -287,7 +292,7 @@ export function DeviceCard({
                     onPropertyChange={onPropertyChange}
                     propertyDescriptions={propertyDescriptions}
                     classCode={classCode}
-                    isConnected={isConnected && !device.isOffline}
+                    isConnected={canEdit(epc)}
                     allDevices={devices}
                     aliases={aliases}
                     getDeviceClassCode={getDeviceClassCode}
@@ -307,7 +312,7 @@ export function DeviceCard({
                       onPropertyChange={onPropertyChange}
                       propertyDescriptions={propertyDescriptions}
                       classCode={classCode}
-                      isConnected={isConnected && !device.isOffline}
+                      isConnected={canEdit(epc)}
                       allDevices={devices}
                       aliases={aliases}
                       getDeviceClassCode={getDeviceClassCode}

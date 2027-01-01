@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"echonet-list/echonet_lite"
+	"echonet-list/internal/switchbot"
 	"errors"
 	"net"
 	"slices"
@@ -11,8 +12,8 @@ import (
 )
 
 type HumidifierPower interface {
-	Read(context.Context) (bool, error)
-	Set(context.Context, bool) error
+	Read(context.Context) (switchbot.HumidifierState, error)
+	Set(context.Context, byte, byte) (switchbot.HumidifierState, error)
 }
 
 type Humidifier struct {
@@ -58,8 +59,8 @@ func (h *ECHONETLiteHandler) ConfigureHumidifiers(entries map[byte]Humidifier) {
 			}
 			l.mu.Unlock()
 		}
-		props := sensorProperties(PropertyMap{0x80: {}, 0x81: {}}, PropertyMap{0x80: {}, 0x81: {}, 0x88: {}},
-			Property{EPC: 0x81, EDT: loc}, Property{EPC: 0x82, EDT: []byte{0, 0, 'R', 4}}, Property{EPC: 0x88, EDT: []byte{0x42}})
+		props := sensorProperties(PropertyMap{0x80: {}, 0x81: {}, 0xc1: {}}, PropertyMap{0x80: {}, 0x81: {}, 0x88: {}},
+			Property{EPC: 0xb4}, Property{EPC: 0xc1}, Property{EPC: 0xf0}, Property{EPC: 0x81, EDT: loc}, Property{EPC: 0x82, EDT: []byte{0, 0, 'R', 4}}, Property{EPC: 0x88, EDT: []byte{0x42}})
 		// Do not seed a fictitious ON value before the first confirmed status.
 		props = slices.DeleteFunc(props, func(p Property) bool { return p.EPC == echonet_lite.EPCOperationStatus })
 		d.devices.RegisterProperties(dev, props, time.Now())
@@ -67,7 +68,7 @@ func (h *ECHONETLiteHandler) ConfigureHumidifiers(entries map[byte]Humidifier) {
 	}
 }
 
-func (d *DataManagementHandler) syncPower(parent context.Context, dev IPAndEOJ, want *bool) (DeviceAndProperties, error) {
+func (d *DataManagementHandler) syncPower(parent context.Context, dev IPAndEOJ, want *Property) (DeviceAndProperties, error) {
 	m := d.humidifiers[dev.EOJ]
 	if m == nil || !dev.IP.Equal(net.ParseIP(sensorNodeAddress)) {
 		return DeviceAndProperties{}, errors.New("unconfigured humidifier")
@@ -78,28 +79,37 @@ func (d *DataManagementHandler) syncPower(parent context.Context, dev IPAndEOJ, 
 	defer m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
-	var on bool
+	var state switchbot.HumidifierState
 	var err error
 	if want == nil {
-		on, err = m.Power.Read(ctx)
+		state, err = m.Power.Read(ctx)
 	} else {
-		on = *want
-		err = m.Power.Set(ctx, on)
+		state, err = m.Power.Set(ctx, byte(want.EPC), want.EDT[0])
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, switchbot.ErrPowerOff) {
 		if parent.Err() == nil {
 			d.SetOffline(dev, true)
 		}
 		return DeviceAndProperties{}, err
 	}
-	value := byte(0x31)
-	if on {
-		value = 0x30
+	power := byte(0x31)
+	if state.On {
+		power = 0x30
 	}
-	props := Properties{{EPC: 0x80, EDT: []byte{value}}}
+	// An empty EDT clears an old reading when the API no longer reports it.
+	props := Properties{{EPC: 0x80, EDT: []byte{power}}, {EPC: 0xc1}, {EPC: 0xb4}, {EPC: 0xf0}}
+	if state.Level != 0 {
+		props[1].EDT = []byte{state.Level}
+	}
+	if state.Humidity > 0 && state.Humidity <= 100 {
+		props[2].EDT = []byte{byte(state.Humidity)}
+	}
+	if state.Mode > 0 {
+		props[3].EDT = []byte{state.Mode}
+	}
 	d.RegisterProperties(dev, props)
 	d.SetOffline(dev, false)
-	return DeviceAndProperties{Device: dev, Properties: props}, nil
+	return DeviceAndProperties{Device: dev, Properties: props}, err
 }
 
 func (d *DataManagementHandler) PollHumidifiers(ctx context.Context) {
@@ -131,9 +141,9 @@ func (h *CommunicationHandler) setHumidifier(dev IPAndEOJ, props Properties) (De
 	if p.EPC == 0x81 {
 		return h.setSensorLocation(dev, props)
 	}
-	if p.EPC != 0x80 || (p.EDT[0] != 0x30 && p.EDT[0] != 0x31) {
-		return DeviceAndProperties{}, errors.New("invalid humidifier power")
+	v := p.EDT[0]
+	if !(p.EPC == 0x80 && (v == 0x30 || v == 0x31) || p.EPC == 0xc1 && (v == 0x31 || v == 0x32 || v == 0x33 || v == 0x70)) {
+		return DeviceAndProperties{}, errors.New("unsupported humidifier setting")
 	}
-	on := p.EDT[0] == 0x30
-	return d.syncPower(h.ctx, dev, &on)
+	return d.syncPower(h.ctx, dev, &p)
 }

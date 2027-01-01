@@ -94,6 +94,7 @@ describe('DashboardCard', () => {
       expect(screen.getByText('Study humidifier')).toBeInTheDocument();
       expect(screen.getByRole('switch')).toBeInTheDocument();
     }
+    expect(screen.getByRole('button', { name: /mains power unverified/ })).toBeInTheDocument();
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
   });
 
