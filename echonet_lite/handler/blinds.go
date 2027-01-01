@@ -30,9 +30,7 @@ func (d *DataManagementHandler) BlindName(dev IPAndEOJ) string {
 
 func (d *DataManagementHandler) registerBlind(n byte, now time.Time) {
 	dev := blindDevice(n)
-	if d.IsKnownDevice(dev) {
-		return
-	}
+	known := d.IsKnownDevice(dev)
 	location := []byte{0}
 	if l := d.sensorLocations; l != nil {
 		l.mu.Lock()
@@ -50,6 +48,15 @@ func (d *DataManagementHandler) registerBlind(n byte, now time.Time) {
 		extra = append(extra, Property{EPC: 0xf5})
 	}
 	props := sensorProperties(set, PropertyMap{0x80: {}, 0x81: {}, 0x88: {}}, extra...)
+	if known {
+		// Refresh permissions without changing location, readings or availability.
+		for _, p := range props {
+			if p.EPC == 0x9e || p.EPC == 0x9f {
+				d.devices.RegisterProperties(dev, Properties{p}, now)
+			}
+		}
+		return
+	}
 	d.devices.RegisterProperties(dev, props, now)
 	d.SetOffline(dev, true)
 }

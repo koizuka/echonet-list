@@ -70,7 +70,7 @@ func NewServer(ctx context.Context, cfg *config.Config) (*Server, error) {
 		}
 		syncNames = cfg.SwitchBot.Sync
 		path := ""
-		if syncNames {
+		if syncNames || len(cfg.SwitchBot.BlindControls) > 0 {
 			path = catalogFile
 		}
 		catalog, err = switchbot.LoadCatalog(path, cfg.SwitchBot.Meters)

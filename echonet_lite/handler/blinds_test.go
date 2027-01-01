@@ -51,6 +51,8 @@ func TestBlindControl(t *testing.T) {
 		_, err := c.SetProperties(blindDevice(n), Properties{{EPC: 0xf5, EDT: []byte{p}}})
 		return err
 	}
+	d.RegisterCatalog(nil, []byte{1, 2})
+	require.False(t, d.HasEPCInPropertyMap(blindDevice(2), SetPropertyMap, 0xf5))
 	d.ConfigureBlind(2, func(ctx context.Context, p byte) error {
 		calls++
 		require.Error(t, set(2, 0))

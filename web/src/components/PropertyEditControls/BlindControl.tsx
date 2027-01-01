@@ -14,7 +14,7 @@ export function BlindControl({ position, disabled, name, apply }: Props) {
   const ja = getCurrentLocale() === 'ja';
   const [draft, setDraft] = useState<number>();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<number>();
   const locked = disabled || position == null || pending;
   const label = (p: number) => {
     if (p === 50) return ja ? '全開' : 'Fully open';
@@ -25,18 +25,18 @@ export function BlindControl({ position, disabled, name, apply }: Props) {
   const submit = async () => {
     if (locked || draft == null || draft === position) return;
     setPending(true);
-    setFailed(false);
+    setFailed(undefined);
     try {
       await apply(draft);
       setDraft(undefined);
     } catch {
-      setFailed(true);
+      setFailed(draft);
     } finally {
       setPending(false);
     }
   };
   return <>
-    <Button size="sm" variant="outline" disabled={locked} onClick={() => { setFailed(false); setDraft(position); }}>
+    <Button size="sm" variant="outline" disabled={locked} onClick={() => { setFailed(undefined); setDraft(position); }}>
       {ja ? '開閉を調整' : 'Adjust tilt'}
     </Button>
     <AlertDialog open={draft != null} onOpenChange={open => { if (!open && !pending) setDraft(undefined); }}>
@@ -58,7 +58,7 @@ export function BlindControl({ position, disabled, name, apply }: Props) {
               disabled={locked} onClick={() => setDraft(p)}>{label(p)}</Button>)}
           </div>
         </div>
-        {failed && <p role="alert">{ja ? '反映を確認できません。現在の状態を確認してください。' : 'Could not confirm the change. Check the current position.'}</p>}
+        {failed != null && failed === draft && position !== failed && <p role="alert">{ja ? '反映を確認できません。現在の状態を確認してください。' : 'Could not confirm the change. Check the current position.'}</p>}
         <AlertDialogFooter>
           <Button variant="outline" disabled={pending} onClick={() => setDraft(undefined)}>{ja ? 'キャンセル' : 'Cancel'}</Button>
           <Button disabled={locked || draft === position} onClick={submit}>
