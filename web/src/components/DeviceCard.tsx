@@ -1,3 +1,4 @@
+import { BatteryLevel } from './BatteryLevel';
 import { ChevronDown, ChevronUp, RefreshCw, Trash2, History, Bluetooth, Cloud } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -422,6 +423,9 @@ export function DeviceCard({
                     getDeviceClassCode={getDeviceClassCode}
                   />
                 ))}
+              {device.meterName && !device.isHub2 && !device.isOffline && device.properties.F2?.number != null && (
+                <BatteryLevel level={device.properties.F2.number} />
+              )}
             </div>
           </div>
         )}

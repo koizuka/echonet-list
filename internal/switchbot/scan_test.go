@@ -140,3 +140,18 @@ func TestHub2Advertisement(t *testing.T) {
 		t.Fatalf("bad split advertisement: %+v %v", got, ok)
 	}
 }
+
+func TestMeterBattery(t *testing.T) {
+	for _, model := range []byte{'T', 'i', 'w', '4', '5'} {
+		for _, level := range []byte{0, 20, 100} {
+			if v, ok := meterBattery([]byte{model, 0, 128 | level}); !ok || v != level {
+				t.Fatalf("model %x: %d, %v", model, v, ok)
+			}
+		}
+	}
+	for _, s := range [][]byte{nil, {'T', 0}, {'i', 0, 101}, {'v', 0, 50}, {'x', 0, 10}} {
+		if _, ok := meterBattery(s); ok {
+			t.Fatal(s)
+		}
+	}
+}

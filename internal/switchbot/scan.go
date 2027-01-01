@@ -172,8 +172,8 @@ func decodeCandidate(s, m []byte, confirmed bool) string {
 		return fmt.Sprintf("Unknown(0x%02x)", s[0]&0x7f)
 	}
 	battery := "-"
-	if model != "Hub2" && len(s) >= 3 && s[2]&127 <= 100 {
-		battery = fmt.Sprint(s[2] & 127)
+	if level, ok := meterBattery(s); ok {
+		battery = fmt.Sprint(level)
 	}
 	temp, rh := "-", "-"
 	if reading, ok := measurement(model, s, m); ok {
@@ -257,6 +257,15 @@ func meterModel(s []byte) string {
 		return ""
 	}
 	return model
+}
+
+func meterBattery(s []byte) (byte, bool) {
+	if len(s) < 3 {
+		return 0, false
+	}
+	model := meterModel(s)
+	level := s[2] & 127
+	return level, model != "" && model != "Hub2" && level <= 100
 }
 
 type Reading struct {

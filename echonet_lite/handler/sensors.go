@@ -139,6 +139,30 @@ func (d *DataManagementHandler) UpdateSensors(instance byte, tenths int16, humid
 	}
 }
 
+// UpdateMeterBattery mirrors the physical battery on both read-only sensor
+// objects. A battery packet alone must not refresh temperature or availability.
+func (d *DataManagementHandler) UpdateMeterBattery(n, level byte) {
+	if level > 100 {
+		return
+	}
+	const epc = echonet_lite.EPCMeterBattery
+	for _, dev := range sensorPair(n) {
+		if old, ok := d.GetProperty(dev, epc); ok && len(old.EDT) == 1 && old.EDT[0] == level {
+			continue
+		}
+		get := d.GetPropertyMap(dev, GetPropertyMap)
+		if get == nil {
+			continue
+		}
+		props := Properties{{EPC: epc, EDT: []byte{level}}}
+		if _, known := get[epc]; !known {
+			get.Set(epc)
+			props = append(props, Property{EPC: echonet_lite.EPCGetPropertyMap, EDT: get.Encode()})
+		}
+		d.RegisterProperties(dev, props)
+	}
+}
+
 func (d *DataManagementHandler) ExpireSensors(instance byte) {
 	for _, dev := range sensorPair(instance) {
 		d.SetOffline(dev, true)

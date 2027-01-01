@@ -9,7 +9,12 @@ const (
 	TemperatureSensor_ClassCode EOJClassCode = 0x0011
 	HumiditySensor_ClassCode    EOJClassCode = 0x0012
 	EPCSensorMeasurement        EPCType      = 0xe0
+	EPCMeterBattery             EPCType      = 0xf2
 )
+
+func meterBatteryDesc() PropertyDesc {
+	return PropertyDesc{Name: "Battery", NameTranslations: map[string]string{"ja": "電池残量"}, Decoder: NumberDesc{Min: 0, Max: 100, Unit: "%"}}
+}
 
 type temperatureTenths struct{}
 
@@ -30,6 +35,7 @@ func (PropertyRegistry) TemperatureSensor() PropertyTable {
 		Description:             "Temperature Sensor",
 		DescriptionTranslations: map[string]string{"ja": "温度センサ"},
 		EPCDesc: map[EPCType]PropertyDesc{
+			EPCMeterBattery: meterBatteryDesc(),
 			EPCSensorMeasurement: {
 				Name:             "Measured temperature",
 				NameTranslations: map[string]string{"ja": "温度計測値"},
@@ -45,6 +51,7 @@ func (PropertyRegistry) HumiditySensor() PropertyTable {
 		Description:             "Humidity Sensor",
 		DescriptionTranslations: map[string]string{"ja": "湿度センサ"},
 		EPCDesc: map[EPCType]PropertyDesc{
+			EPCMeterBattery: meterBatteryDesc(),
 			EPCSensorMeasurement: {
 				Name:             "Measured relative humidity",
 				NameTranslations: map[string]string{"ja": "相対湿度計測値"},

@@ -212,3 +212,31 @@ func TestMeterSnapshot(t *testing.T) {
 		t.Fatal("shared reading")
 	}
 }
+
+func TestMeterBattery(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	require.NoError(t, err)
+	defer h.Close()
+	d := h.data
+	d.RegisterSensors([]byte{1, 2})
+	const epc = echonet_lite.EPCMeterBattery
+	d.UpdateMeterBattery(1, 0)
+	for _, dev := range sensorPair(1) {
+		require.True(t, d.IsOffline(dev))
+		require.True(t, d.HasEPCInPropertyMap(dev, GetPropertyMap, epc))
+		require.False(t, d.HasEPCInPropertyMap(dev, SetPropertyMap, epc))
+		p, ok := d.GetProperty(dev, epc)
+		require.True(t, ok)
+		require.Equal(t, []byte{0}, p.EDT)
+	}
+	d.UpdateSensors(1, 234, 55)
+	d.UpdateMeterBattery(1, 20)
+	d.UpdateMeterBattery(1, 101)
+	for _, dev := range sensorPair(1) {
+		p, _ := d.GetProperty(dev, epc)
+		require.Equal(t, []byte{20}, p.EDT)
+	}
+	for _, dev := range sensorPair(2) {
+		require.False(t, d.HasEPCInPropertyMap(dev, GetPropertyMap, epc))
+	}
+}

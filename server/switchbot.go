@@ -44,6 +44,10 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 			case <-ctx.Done():
 				return
 			case s := <-samples:
+				if s.MeterBattery != nil {
+					data.UpdateMeterBattery(s.Instance, *s.MeterBattery)
+					continue
+				}
 				if v := s.Blind; v != nil {
 					blinds[s.Instance] = time.Now()
 					data.UpdateBlind(s.Instance, *v)
