@@ -1,4 +1,5 @@
-import { Battery, BatteryLow, Sun } from 'lucide-react';
+import { BatteryLevel } from './BatteryLevel';
+import { Sun } from 'lucide-react';
 import { PropertyEditor } from './PropertyEditor';
 import { PropertyDisplay } from './PropertyDisplay';
 import { getPropertyName, getPropertyDescriptor, isPropertySettable } from '@/libs/propertyHelper';
@@ -76,16 +77,7 @@ export function PropertyRow({
       );
     }
     if (epc === 'F2') {
-      const low = level <= 20;
-      const Icon = low ? BatteryLow : Battery;
-      return (
-        <div className={`flex items-center justify-end gap-1 pt-1 text-xs tabular-nums ${low ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
-          <Icon aria-hidden="true" className="size-4" />
-          <span>{propertyName}</span>
-          <span>{level}%</span>
-          {low && <span>{currentLang === 'ja' ? '残量低下' : 'Low battery'}</span>}
-        </div>
-      );
+      return <BatteryLevel level={level} label={propertyName} />;
     }
   }
 

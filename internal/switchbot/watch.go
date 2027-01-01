@@ -73,8 +73,10 @@ func blindReading(battery byte, m []byte) *BlindReading {
 }
 
 type Sample struct {
-	Blind    *BlindReading
-	Instance byte
+	// Service data may arrive separately from the temperature/humidity packet.
+	MeterBattery *byte
+	Blind        *BlindReading
+	Instance     byte
 	Reading
 	Humidifier *HumidifierReading
 }
@@ -140,6 +142,13 @@ func (r *Receiver) Watch(ctx context.Context, out chan<- Sample) {
 			}
 			if len(s) > 0 {
 				models[n] = meterModel(s)
+				if level, ok := meterBattery(s); ok {
+					select {
+					case out <- Sample{Instance: n, MeterBattery: &level}:
+					case <-ctx.Done():
+						return
+					}
+				}
 			}
 			if value, ok := measurement(models[n], s, manufacturer); ok {
 				select {

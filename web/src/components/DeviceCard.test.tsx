@@ -240,6 +240,24 @@ describe('DeviceCard', () => {
         expect(row?.querySelector('svg')).toHaveClass('h-3', 'w-3');
       }
     });
+    it.each([0, 20, 21, 100])('shows one battery per meter at %i%%', level => {
+      vi.mocked(getCurrentLocale).mockReturnValue('ja');
+      const temp = { ...mockDevice, meterName: 'Office', eoj: '0011:2', properties: {
+        E0: { string: '23.0℃' }, F2: { number: level },
+      } };
+      const humidity = { ...temp, eoj: '0012:2', properties: { ...temp.properties, E0: { string: '47%' } } };
+      const card = (device: Device) => <DeviceCard device={device} devices={{ [temp.ip + ' 0011:2']: temp }}
+        aliases={{}} isExpanded={false} onToggleExpansion={vi.fn()} propertyDescriptions={{}}
+        getDeviceClassCode={() => '0012'} onPropertyChange={mockOnPropertyChange} />;
+      const { rerender } = render(card(humidity));
+      expect(screen.getByTitle('電池残量')).toHaveTextContent(level + '%');
+      expect(!!screen.queryByText('残量低下')).toBe(level <= 20);
+      rerender(card({ ...humidity, isHub2: true }));
+      expect(screen.queryByTitle('電池残量')).toBeNull();
+      rerender(card({ ...humidity, isOffline: true }));
+      expect(screen.queryByTitle('電池残量')).toBeNull();
+    });
+
     it('tracks the selected humidity refresh separately', () => {
       const temp = { ...mockDevice, meterName: 'Room', eoj: '0011:1', properties: { E0: { string: '20℃' } } };
       const humidity = { ...temp, eoj: '0012:1', properties: { E0: { string: '45%' } } };
