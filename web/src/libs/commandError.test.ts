@@ -16,3 +16,9 @@ it('explains unconfirmed changes in the current language', () => {
   vi.mocked(getCurrentLocale).mockReturnValueOnce('ja');
   expect(commandErrorMessage(error)).toContain('最後に取得した状態');
 });
+
+it.each([null, undefined])('localizes missing details for %s', value => {
+  expect(commandErrorMessage(value)).toBe('No error details available.');
+  vi.mocked(getCurrentLocale).mockReturnValueOnce('ja');
+  expect(commandErrorMessage(value)).toBe('エラーの詳細がありません。');
+});
