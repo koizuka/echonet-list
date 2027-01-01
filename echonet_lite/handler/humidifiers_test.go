@@ -39,7 +39,7 @@ func TestHumidifierGateway(t *testing.T) {
 	l := NewDeviceLocations(filepath.Join(t.TempDir(), "loc.json"))
 	d.sensorLocations = l
 	c := &CommunicationHandler{ctx: t.Context(), dataAccessor: d, deviceLocations: l}
-	mocks := []*fakeHumidityPower{{state: switchbot.HumidifierState{On: true, Mode: 5, Humidity: 42}}, {state: switchbot.HumidifierState{On: true, Level: 0x70}}}
+	mocks := []*fakeHumidityPower{{state: switchbot.HumidifierState{On: true, Mode: 5}}, {state: switchbot.HumidifierState{On: true, Level: 0x70}}}
 	h.ConfigureHumidifiers(map[byte]Humidifier{1: {"Living", []byte{10}, mocks[0]}, 2: {"Room", []byte{66}, mocks[1]}})
 	d.RegisterSensors([]byte{1, 2})
 	for i, m := range mocks {
@@ -51,9 +51,12 @@ func TestHumidifierGateway(t *testing.T) {
 		_, err = d.syncPower(t.Context(), dev, nil)
 		require.NoError(t, err)
 		require.False(t, d.IsOffline(dev))
+		require.False(t, d.HasEPCInPropertyMap(dev, GetPropertyMap, 0xb4))
+		_, hasHumidity := d.GetProperty(dev, 0xb4)
+		require.False(t, hasHumidity)
 		expected := []map[EPCType][]byte{
-			{0xb4: {42}, 0xc1: nil, 0xf0: {5}},
-			{0xb4: nil, 0xc1: {0x70}, 0xf0: nil},
+			{0xc1: nil, 0xf0: {5}},
+			{0xc1: {0x70}, 0xf0: nil},
 		}
 		for epc, want := range expected[i] {
 			prop, found := d.GetProperty(dev, epc)

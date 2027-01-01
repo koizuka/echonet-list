@@ -172,7 +172,7 @@ func decodeCandidate(s, m []byte, confirmed bool) string {
 		return fmt.Sprintf("Unknown(0x%02x)", s[0]&0x7f)
 	}
 	battery := "-"
-	if len(s) >= 3 && s[2]&127 <= 100 {
+	if model != "Hub2" && len(s) >= 3 && s[2]&127 <= 100 {
 		battery = fmt.Sprint(s[2] & 127)
 	}
 	temp, rh := "-", "-"
@@ -241,6 +241,8 @@ func meterModel(s []byte) string {
 	// Device types: https://github.com/OpenWonderLabs/SwitchBotAPI-BLE#device-types
 	var model string
 	switch id {
+	case 'v':
+		model = "Hub2"
 	case 'T', 't':
 		model = "Meter"
 	case 'i', 'I':
@@ -267,13 +269,22 @@ func measurement(model string, s, m []byte) (Reading, bool) {
 		return Reading{}, false
 	}
 	var d []byte
-	if len(m) >= 11 {
+	if model == "Hub2" {
+		// Hub 2 places temperature and RH after the light/status byte.
+		if len(m) < 16 {
+			return Reading{}, false
+		}
+		d = m[13:16]
+		if d[0]&15 == 0 && d[1]&127 == 0 && d[2]&127 == 0 {
+			return Reading{}, false
+		}
+	} else if len(m) >= 11 {
 		d = m[8:11]
 	} else if len(s) >= 6 && (model == "Meter" || model == "MeterPlus") {
 		d = s[3:6]
 	}
 
-	if len(d) == 3 && d[0]&15 <= 9 && d[2]&127 <= 99 {
+	if len(d) == 3 && d[0]&15 <= 9 && (d[2]&127 <= 99 || (model == "Hub2" && d[2]&127 == 100)) {
 		t := int(d[1]&127)*10 + int(d[0]&15)
 		if d[1]&128 == 0 {
 			t = -t

@@ -103,7 +103,6 @@ func TestHumidifierLevels(t *testing.T) {
 				v, err := h.Set(t.Context(), 0xc1, tc.level)
 				require.NoError(t, err)
 				require.Equal(t, tc.level, v.Level)
-				require.Equal(t, 42, v.Humidity)
 				require.Equal(t, 2, c.reads)
 				require.Equal(t, []api.DeviceCommandRequest{{Command: "setMode", CommandType: "command", Parameter: param}}, c.commands)
 			}

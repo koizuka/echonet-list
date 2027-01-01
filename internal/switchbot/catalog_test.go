@@ -54,3 +54,16 @@ func TestCatalog(t *testing.T) {
 		t.Fatal("missing credentials accepted")
 	}
 }
+
+func TestHub2Catalog(t *testing.T) {
+	const id = "AABBCCDDEE02"
+	c := Catalog{"AABBCCDDEE01": {Instance: 1, Name: "Meter"}}
+	next, err := c.Merge([]api.Device{{ID: id, Type: api.Hub2, Name: "Hub"}, {ID: "AABBCCDDEE03", Type: "Hub Mini"}})
+	if err != nil || len(next) != 2 || next[id] != (Meter{Instance: 2, Name: "Hub"}) {
+		t.Fatalf("%+v %v", next, err)
+	}
+	renamed, err := next.Merge([]api.Device{{ID: id, Type: api.Hub2, Name: "Room"}})
+	if err != nil || renamed[id] != (Meter{Instance: 2, Name: "Room"}) {
+		t.Fatalf("%+v %v", renamed, err)
+	}
+}

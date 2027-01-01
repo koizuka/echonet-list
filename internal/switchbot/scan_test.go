@@ -101,11 +101,40 @@ func TestManufacturerOnly(t *testing.T) {
 		{nil, m, true, "Unknown 2.4 61 -"},
 		{nil, m, false, "Unknown"},
 		{nil, m[:10], true, "Unknown"},
-		{[]byte{0x76}, m, true, "Unknown(0x76)"},
+		{[]byte{0x76}, m, true, "Hub2 - - -"},
+		{[]byte{0x01}, m, true, "Unknown(0x01)"},
 		{nil, append(make([]byte, 8), 12, 0x82, 61), true, "Unknown - - -"},
 	} {
 		if got := strings.Join(strings.Fields(decodeCandidate(tc.s, tc.m, tc.confirmed)), " "); got != tc.want {
 			t.Errorf("got %q, want %q", got, tc.want)
 		}
+	}
+}
+
+func TestHub2Advertisement(t *testing.T) {
+	// Include plausible meter data at offset 8 to catch accidental fallback.
+	m := []byte{0, 0, 0, 0, 0, 0, 0, 0, 1, 0x91, 30, 0, 6, 9, 0x99, 43, 0}
+	for _, tc := range []struct {
+		s, m []byte
+		want string
+	}{
+		{[]byte{0x76, 0}, m, "Hub2 25.9 43 -"},
+		{[]byte{0xf6, 0, 60}, m[:16], "Hub2 25.9 43 -"},
+		{[]byte{0x76}, m[:15], "Hub2 - - -"},
+		{[]byte{0x76}, make([]byte, 16), "Hub2 - - -"},
+	} {
+		if got := strings.Join(strings.Fields(decode(tc.s, tc.m)), " "); got != tc.want {
+			t.Errorf("got %q want %q", got, tc.want)
+		}
+	}
+	for _, d := range [][]byte{{10, 0x99, 43}, {9, 0x99, 101}, {0, 0x80, 0}} {
+		copy(m[13:], d)
+		if _, ok := measurement("Hub2", nil, m); ok {
+			t.Errorf("accepted invalid sample %x", d)
+		}
+	}
+	copy(m[13:], []byte{2, 3, 0xe4})
+	if got, ok := measurement("Hub2", nil, m); !ok || got != (Reading{-32, 100}) {
+		t.Fatalf("bad split advertisement: %+v %v", got, ok)
 	}
 }
