@@ -92,7 +92,7 @@ func (c Catalog) Merge(devices []api.Device) (Catalog, error) {
 	names := map[string]string{}
 	for _, d := range devices {
 		switch d.Type {
-		case api.Meter, api.MeterPlus, api.MeterPlusJP, api.MeterPlusUS, api.WoIOSensor, api.MeterPro, api.MeterProCO2, "Outdoor Meter", "Meter Pro", "Meter Pro CO2":
+		case api.Hub2, api.Meter, api.MeterPlus, api.MeterPlusJP, api.MeterPlusUS, api.WoIOSensor, api.MeterPro, api.MeterProCO2, "Outdoor Meter", "Meter Pro", "Meter Pro CO2":
 		default:
 			continue
 		}

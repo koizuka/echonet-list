@@ -60,7 +60,7 @@ func (h *ECHONETLiteHandler) ConfigureHumidifiers(entries map[byte]Humidifier) {
 			l.mu.Unlock()
 		}
 		props := sensorProperties(PropertyMap{0x80: {}, 0x81: {}, 0xc1: {}}, PropertyMap{0x80: {}, 0x81: {}, 0x88: {}},
-			Property{EPC: 0xb4}, Property{EPC: 0xc1}, Property{EPC: 0xf0}, Property{EPC: 0x81, EDT: loc}, Property{EPC: 0x82, EDT: []byte{0, 0, 'R', 4}}, Property{EPC: 0x88, EDT: []byte{0x42}})
+			Property{EPC: 0xc1}, Property{EPC: 0xf0}, Property{EPC: 0x81, EDT: loc}, Property{EPC: 0x82, EDT: []byte{0, 0, 'R', 4}}, Property{EPC: 0x88, EDT: []byte{0x42}})
 		// Do not seed a fictitious ON value before the first confirmed status.
 		props = slices.DeleteFunc(props, func(p Property) bool { return p.EPC == echonet_lite.EPCOperationStatus })
 		d.devices.RegisterProperties(dev, props, time.Now())
@@ -97,15 +97,12 @@ func (d *DataManagementHandler) syncPower(parent context.Context, dev IPAndEOJ, 
 		power = 0x30
 	}
 	// An empty EDT clears an old reading when the API no longer reports it.
-	props := Properties{{EPC: 0x80, EDT: []byte{power}}, {EPC: 0xc1}, {EPC: 0xb4}, {EPC: 0xf0}}
+	props := Properties{{EPC: 0x80, EDT: []byte{power}}, {EPC: 0xc1}, {EPC: 0xf0}}
 	if state.Level != 0 {
 		props[1].EDT = []byte{state.Level}
 	}
-	if state.Humidity > 0 && state.Humidity <= 100 {
-		props[2].EDT = []byte{byte(state.Humidity)}
-	}
 	if state.Mode > 0 {
-		props[3].EDT = []byte{state.Mode}
+		props[2].EDT = []byte{state.Mode}
 	}
 	d.RegisterProperties(dev, props)
 	d.SetOffline(dev, false)

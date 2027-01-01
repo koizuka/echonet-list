@@ -52,7 +52,6 @@ func NewHumidifiers(credentials string, entries map[string]HumidifierConfig) (ma
 // current mode has no C1 equivalent. Mode preserves the native evaporative mode.
 type HumidifierState struct {
 	On          bool
-	Humidity    int
 	Level       byte
 	Mode        byte
 	evaporative bool
@@ -76,7 +75,7 @@ func (h *Humidifier) Read(ctx context.Context) (HumidifierState, error) {
 	if err != nil || !strings.EqualFold(s.ID, h.id) || (s.Type != api.Humidifier && s.Type != api.EvaporativeHumidifier) || s.OnlineStatus == api.CleanerOffline {
 		return HumidifierState{}, errors.New("SwitchBot humidifier status unavailable")
 	}
-	v := HumidifierState{Humidity: s.Humidity, evaporative: s.Type == api.EvaporativeHumidifier}
+	v := HumidifierState{evaporative: s.Type == api.EvaporativeHumidifier}
 	switch strings.ToLower(string(s.Power)) {
 	case "on":
 		v.On = true
