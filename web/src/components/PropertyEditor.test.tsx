@@ -86,6 +86,30 @@ describe('PropertyEditor', () => {
     expect(mockOnPropertyChange).not.toHaveBeenCalled();
   });
 
+  it.each(['sleep', 'humidity'])('sends a numeric C0 only for writable SwitchBot targets in %s', async mode => {
+    const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
+      '80': { string: 'on' }, F0: { string: mode }, '9E': { EDT: btoa(String.fromCharCode(1, 0xc0)) },
+    } };
+    const props = { device, epc: 'C0', onPropertyChange: mockOnPropertyChange,
+      currentValue: { number: 50, string: '50%' },
+      descriptor: { description: 'Target', aliases: { auto: 'cA==' },
+        numberDesc: { min: 0, max: 100, offset: 0, unit: '%', edtLen: 1 } } };
+    const { rerender } = render(<PropertyEditor {...props} isConnected={false} />);
+    expect(screen.queryByRole('combobox')).toBeNull();
+    rerender(<PropertyEditor {...props} isConnected />);
+    await withSelectDOM(async () => {
+      const trigger = screen.getByRole('combobox');
+      expect(trigger).toHaveTextContent('50%');
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      const option = await screen.findByRole('option', { name: '55%' });
+      expect(screen.getAllByRole('option').map(item => item.textContent))
+        .toEqual(Array.from({ length: 31 }, (_, i) => (i + 40) + '%'));
+      fireEvent.keyDown(option, { key: 'Enter' });
+      await waitFor(() => expect(mockOnPropertyChange).toHaveBeenCalledWith('192.168.1.100 0139:1', 'C0', { number: 55 }));
+      expect(mockOnPropertyChange).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('sends only a confirmed manual level or a native mode, never a target', async () => {
     vi.mocked(getCurrentLocale).mockReturnValue('ja');
     const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {

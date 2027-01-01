@@ -17,6 +17,7 @@ const messages = {
 interface PropertySelectControlProps {
   value: string;
   currentLabel?: string;
+  displaySuffix?: string;
   aliases: Record<string, string>;
   aliasTranslations?: AliasTranslations;
   onChange: (value: string) => void;
@@ -33,6 +34,7 @@ interface PropertySelectControlProps {
 export function PropertySelectControl({ 
   value,
   currentLabel,
+  displaySuffix = '',
   aliases, 
   aliasTranslations,
   onChange, 
@@ -57,7 +59,7 @@ export function PropertySelectControl({
       }
     }
     
-    return aliasName;
+    return aliasName + displaySuffix;
   };
   
   return (
