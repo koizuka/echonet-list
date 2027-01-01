@@ -79,7 +79,15 @@ func TestMeterLocation(t *testing.T) {
 		}
 	}
 	set(c, pair[1], 0x41)
-	d.SetMeterName(1, "Room")
+	names := map[byte]string{}
+	for i := byte(1); i <= 127; i++ {
+		names[i] = "Room"
+	}
+	d.SetMeterNames(names)
+	d.SetMeterNames(map[byte]string{127: "Outside"})
+	if len(d.SensorUpdates()) != 1 || d.MeterName(sensorPair(127)[0]) != "Outside" {
+		t.Fatal("expected a single catalog update")
+	}
 	d.UpdateSensors(2, 220, 42)
 	d.RegisterSensors([]byte{1, 2, 3})
 	if d.IsOffline(sensorPair(2)[0]) || !d.IsOffline(pair[0]) || d.MeterName(pair[1]) != "Room" {
@@ -104,4 +112,31 @@ func TestMeterLocation(t *testing.T) {
 	d.ExpireSensors(1)
 	d.UpdateSensors(1, 230, 52)
 	check(d, 0x0a)
+}
+
+func TestMeterProperties(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	d := h.data
+	d.RegisterSensors([]byte{1, 2})
+	d.UpdateSensors(1, 230, 41)
+	check := func(dev IPAndEOJ, fields map[EPCType]int) {
+		t.Helper()
+		raw, _ := d.GetProperty(dev, 0x9f)
+		get := echonet_lite.DecodePropertyMap(raw.EDT)
+		for epc, size := range fields {
+			p, ok := d.GetProperty(dev, epc)
+			if !ok || !get.Has(epc) || len(p.EDT) != size {
+				t.Errorf("%v EPC %s missing or invalid", dev, epc)
+			}
+		}
+	}
+	for i, dev := range sensorPair(1) {
+		check(dev, map[EPCType]int{0x80: 1, 0x81: 1, 0x82: 4, 0x88: 1, 0x8a: 3, 0x9d: 4, 0x9e: 2, 0x9f: 10, 0xe0: 2 - i})
+	}
+	node := IPAndEOJ{IP: net.ParseIP(sensorNodeAddress), EOJ: echonet_lite.NodeProfileObject}
+	check(node, map[EPCType]int{0x80: 1, 0x82: 4, 0x83: 17, 0x8a: 3, 0xd3: 3, 0xd4: 2, 0xd6: 13, 0xd7: 5})
 }

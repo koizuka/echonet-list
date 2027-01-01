@@ -82,6 +82,9 @@ func (c Catalog) Save(path string) error {
 
 func (c Catalog) Merge(devices []api.Device) (Catalog, error) {
 	next := maps.Clone(c)
+	if next == nil {
+		next = Catalog{}
+	}
 	taken := map[int]bool{}
 	for _, m := range next {
 		taken[m.Instance] = true

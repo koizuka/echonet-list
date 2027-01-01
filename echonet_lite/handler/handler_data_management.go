@@ -14,6 +14,7 @@ import (
 
 // DataManagementHandler は、データ管理機能を担当する構造体
 type DataManagementHandler struct {
+	sensorUpdates    chan struct{}
 	meterNames       sync.Map // byte instance -> SwitchBot name
 	sensorLocations  *DeviceLocations
 	devices          Devices                     // デバイス情報
@@ -29,6 +30,7 @@ type DataManagementHandler struct {
 // NewDataManagementHandler は、DataManagementHandlerの新しいインスタンスを作成する
 func NewDataManagementHandler(devices Devices, aliases *DeviceAliases, groups *DeviceGroups, locationSettings *LocationSettings, history DeviceHistoryStore, notifier NotificationRelay) *DataManagementHandler {
 	return &DataManagementHandler{
+		sensorUpdates:    make(chan struct{}, 1),
 		devices:          devices,
 		DeviceAliases:    aliases,
 		DeviceGroups:     groups,

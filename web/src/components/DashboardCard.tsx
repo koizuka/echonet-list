@@ -1,6 +1,7 @@
 import { TriangleAlert, Unplug } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { meterReadings } from '@/libs/meter';
 import { MeterSummary } from './MeterSummary';
 import { DeviceIcon } from '@/components/DeviceIcon';
 import { PropertySwitchControl } from './PropertyEditControls/PropertySwitchControl';
@@ -46,6 +47,8 @@ export function DashboardCard({
 }: DashboardCardProps) {
   const classCode = device.eoj.split(':')[0];
   const aliasInfo = deviceHasAlias(device, devices, aliases);
+  const measurements = device.meterName && !device.isOffline
+    ? meterReadings(device, devices).map(r => `, ${r.label} ${r.value}`).join('') : '';
   const deviceName = aliasInfo.aliasName || device.meterName || device.name;
   const texts = messages[getCurrentLocale()];
 
@@ -126,7 +129,7 @@ export function DashboardCard({
               className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer text-left rounded-sm -m-1 p-1 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={onToggleExpand}
               aria-expanded={isExpanded}
-              aria-label={`${deviceName}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
+              aria-label={`${deviceName}${measurements}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
               data-testid={`dashboard-card-expandable-${device.ip}-${device.eoj}`}
             >
               {(!device.meterName || isOffline) && <DeviceIcon device={device} classCode={classCode} className="flex-shrink-0" />}

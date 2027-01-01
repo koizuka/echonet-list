@@ -68,6 +68,7 @@ type MessageType string
 const (
 	// Server -> Client message types
 	MessageTypeInitialState        MessageType = "initial_state"
+	MessageTypeMetersUpdated       MessageType = "meters_updated"
 	MessageTypeDeviceAdded         MessageType = "device_added"
 	MessageTypeAliasChanged        MessageType = "alias_changed"
 	MessageTypeGroupChanged        MessageType = "group_changed"

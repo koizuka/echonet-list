@@ -5,7 +5,8 @@ import { PropertyRow } from '@/components/PropertyRow';
 import { AliasEditor } from '@/components/AliasEditor';
 import { DeviceDeleteConfirmDialog } from '@/components/DeviceDeleteConfirmDialog';
 import { DeviceHistoryDialog } from '@/components/DeviceHistoryDialog';
-import { MeterSummary, meterLabel } from './MeterSummary';
+import { meterReadings } from '@/libs/meter';
+import { MeterSummary } from './MeterSummary';
 import { DeviceIcon } from '@/components/DeviceIcon';
 import { useState } from 'react';
 import { isPropertyPrimary, getSortedPrimaryProperties, shouldShowPropertyInCompactMode } from '@/libs/deviceTypeHelper';
@@ -67,7 +68,7 @@ interface DeviceCardProps {
 }
 
 export function DeviceCard({
-  device,
+  device: primary,
   isExpanded,
   onToggleExpansion,
   onPropertyChange,
@@ -86,6 +87,9 @@ export function DeviceCard({
   connection,
   serverStartupTime,
 }: DeviceCardProps) {
+  const [selected, setSelected] = useState(primary.eoj);
+  const readings = primary.meterName ? meterReadings(primary, devices) : [];
+  const device = (isExpanded && readings.find(r => r.sensor?.eoj === selected)?.sensor) || primary;
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isHistoryDialogOpen, setIsHistoryDialogOpen] = useState(false);
   const aliasInfo = deviceHasAlias(device, devices, aliases);
@@ -139,7 +143,7 @@ export function DeviceCard({
             <div className="flex items-center gap-2">
               <DeviceIcon device={device} classCode={classCode} />
               <CardTitle className="text-sm font-semibold truncate" data-testid="device-title">
-                {aliasInfo.aliasName || meterLabel(device)}
+                {aliasInfo.aliasName || device.meterName || device.name}
               </CardTitle>
               {/* Multiple alias indicator in compact mode */}
               {!isExpanded && deviceAliasesInfo.aliases.length > 1 && (
@@ -233,6 +237,16 @@ export function DeviceCard({
       </CardHeader>
       
       {/* Alias Editor - Full width below header */}
+      {isExpanded && readings.length > 0 && (
+        <div className="flex gap-1 px-3 pb-2">
+          {readings.map(({ sensor, label, value }) => sensor && (
+            <Button key={sensor.eoj} size="sm" variant={device.eoj === sensor.eoj ? 'secondary' : 'ghost'}
+              aria-pressed={device.eoj === sensor.eoj} onClick={() => setSelected(sensor.eoj)}>
+              {label} {value}
+            </Button>
+          ))}
+        </div>
+      )}
       {isExpanded && onAddAlias && onDeleteAlias && deviceIdentifier && (
         <div className="px-3 pb-2">
           <AliasEditor

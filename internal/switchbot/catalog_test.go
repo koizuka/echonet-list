@@ -8,6 +8,14 @@ import (
 	"testing"
 )
 
+func TestZeroCatalog(t *testing.T) {
+	var c Catalog
+	next, err := c.Merge([]api.Device{{ID: "aabbccddee01", Type: api.Meter}})
+	if err != nil || len(next) != 1 {
+		t.Fatal(next, err)
+	}
+}
+
 func TestCatalog(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "meters.json")
 	fixed := map[string]int{"AA:BB:CC:DD:EE:01": 3}

@@ -81,6 +81,15 @@ describe('DeviceCard', () => {
       expect(screen.getByText('23.0℃')).toBeInTheDocument();
       expect(screen.getByText('47%')).toBeInTheDocument();
     });
+    it('does not borrow a reading from another instance', () => {
+      const temp = { ...mockDevice, meterName: 'Office', eoj: '0011:3', properties: { E0: { string: '31℃' } } };
+      const humidity = { ...temp, eoj: '0012:2', properties: { E0: { string: '47%' } } };
+      render(<DeviceCard device={humidity} devices={{ [`${temp.ip} 0011:3`]: temp }}
+        aliases={{}} isExpanded={false} onToggleExpansion={vi.fn()} propertyDescriptions={{}}
+        getDeviceClassCode={() => '0012'} onPropertyChange={mockOnPropertyChange} />);
+      expect(screen.queryByText('31℃')).toBeNull();
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
     it('should show only primary properties in compact mode', () => {
       render(
         <DeviceCard

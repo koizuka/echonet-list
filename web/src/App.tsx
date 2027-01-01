@@ -9,6 +9,7 @@ import { cn } from '@/libs/utils';
 import { useCardExpansion } from '@/hooks/useCardExpansion';
 import { usePersistedTab } from '@/hooks/usePersistedTab';
 import { useAutoReconnect } from '@/hooks/useAutoReconnect';
+import { meterCards } from '@/libs/meter';
 import { DeviceCard } from '@/components/DeviceCard';
 import { DashboardTabContent } from '@/components/DashboardTabContent';
 import { useLogNotifications } from '@/hooks/useLogNotifications';
@@ -798,7 +799,7 @@ function App() {
                   />
                 ) : !isDashboard && tabId !== newGroupTabName && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-3 sm:gap-4">
-                  {getDevicesForTab(tabId).map((device) => {
+                  {meterCards(getDevicesForTab(tabId)).map((device) => {
                     const deviceKey = `${device.ip} ${device.eoj}`;
                     
                     return (

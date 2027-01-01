@@ -35,8 +35,8 @@ func sensorPair(instance byte) [2]IPAndEOJ {
 	}
 }
 
-func readOnlyProperties(extra ...Property) Properties {
-	get := PropertyMap{0x80: {}, 0x9d: {}, 0x9e: {}, 0x9f: {}}
+func sensorProperties(set, announce PropertyMap, extra ...Property) Properties {
+	get := PropertyMap{0x8a: {}, 0x80: {}, 0x9d: {}, 0x9e: {}, 0x9f: {}}
 	var present Properties
 	for _, p := range extra {
 		get.Set(p.EPC)
@@ -46,8 +46,9 @@ func readOnlyProperties(extra ...Property) Properties {
 	}
 	return append(Properties{
 		{EPC: echonet_lite.EPCOperationStatus, EDT: []byte{0x30}},
-		{EPC: echonet_lite.EPCStatusAnnouncementPropertyMap, EDT: []byte{0}},
-		{EPC: echonet_lite.EPCSetPropertyMap, EDT: []byte{0}},
+		{EPC: echonet_lite.EPCStatusAnnouncementPropertyMap, EDT: announce.Encode()},
+		{EPC: echonet_lite.EPCManufacturerCode, EDT: echonet_lite.ManufacturerCodeEDTs["Experimental"]},
+		{EPC: echonet_lite.EPCSetPropertyMap, EDT: set.Encode()},
 		{EPC: echonet_lite.EPCGetPropertyMap, EDT: get.Encode()},
 	}, present...)
 }
@@ -65,7 +66,20 @@ func (d *DataManagementHandler) RegisterSensors(instances []byte) {
 			list = append(list, dev.EOJ)
 		}
 	}
-	props := readOnlyProperties(sensorIdentity(), Property{EPC: echonet_lite.EPC_NPO_SelfNodeInstanceListS, EDT: list.EDT()})
+	// D6 reports the total count but carries at most 84 EOJs. D5 is announcement-only.
+	short := list[:min(len(list), 84)]
+	edt := short.EDT()
+	edt[0] = byte(len(list))
+	classes := []byte{2, 0, 0x11, 0, 0x12}
+	if len(list) == 0 {
+		classes = []byte{0}
+	}
+	props := sensorProperties(nil, PropertyMap{0x80: {}, 0xd5: {}}, sensorIdentity(),
+		Property{EPC: echonet_lite.EPC_NPO_VersionInfo, EDT: append(echonet_lite.ECHONETLite_Version.EDT(), 0)},
+		Property{EPC: echonet_lite.EPC_NPO_SelfNodeInstances, EDT: []byte{0, 0, byte(len(list))}},
+		Property{EPC: echonet_lite.EPC_NPO_SelfNodeClasses, EDT: []byte{0, classes[0] + 1}},
+		Property{EPC: echonet_lite.EPC_NPO_SelfNodeClassListS, EDT: classes},
+		Property{EPC: echonet_lite.EPC_NPO_SelfNodeInstanceListS, EDT: edt})
 	now := time.Now()
 	d.devices.RegisterProperties(node, props, now)
 	for _, n := range instances {
@@ -82,12 +96,11 @@ func (d *DataManagementHandler) RegisterSensors(instances []byte) {
 			if d.IsKnownDevice(dev) {
 				continue
 			}
-			props := readOnlyProperties(Property{EPC: echonet_lite.EPCSensorMeasurement}, Property{EPC: echonet_lite.EPCInstallationLocation, EDT: location})
-			for i, p := range props {
-				if p.EPC == echonet_lite.EPCSetPropertyMap {
-					props[i].EDT = PropertyMap{echonet_lite.EPCInstallationLocation: {}}.Encode()
-				}
-			}
+			props := sensorProperties(PropertyMap{0x81: {}}, PropertyMap{0x80: {}, 0x81: {}, 0x88: {}},
+				Property{EPC: echonet_lite.EPCStandardVersion, EDT: []byte{0, 0, 'R', 3}},
+				Property{EPC: echonet_lite.EPCFaultStatus, EDT: []byte{0x42}},
+				Property{EPC: echonet_lite.EPCSensorMeasurement},
+				Property{EPC: echonet_lite.EPCInstallationLocation, EDT: location})
 			d.devices.RegisterProperties(dev, props, now)
 			d.SetOffline(dev, true)
 		}
@@ -125,12 +138,21 @@ func (d *DataManagementHandler) MeterName(dev IPAndEOJ) string {
 	return name.(string)
 }
 
-func (d *DataManagementHandler) SetMeterName(n byte, name string) {
-	if old, _ := d.meterNames.Swap(n, name); old == name {
-		return
+// SensorUpdates coalesces catalog changes independently of the device event queue.
+func (d *DataManagementHandler) SensorUpdates() <-chan struct{} { return d.sensorUpdates }
+
+func (d *DataManagementHandler) SetMeterNames(names map[byte]string) {
+	changed := false
+	for n, name := range names {
+		if old, _ := d.meterNames.Swap(n, name); old != name {
+			changed = true
+		}
 	}
-	for _, dev := range sensorPair(n) {
-		d.notifier.RelayDeviceEvent(DeviceEvent{Device: dev, Type: DeviceEventAdded})
+	if changed {
+		select {
+		case d.sensorUpdates <- struct{}{}:
+		default:
+		}
 	}
 }
 

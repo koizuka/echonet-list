@@ -32,6 +32,8 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 		timer := time.NewTicker(5 * time.Second)
 		defer timer.Stop()
 		last := map[byte]time.Time{}
+		heartbeat := os.Getenv("SWITCHBOT_HEARTBEAT")
+		var nextHeartbeat time.Time
 		for {
 			select {
 			case <-ctx.Done():
@@ -39,6 +41,13 @@ func runMeters(parent context.Context, meters switchbot.Meters, data *handler.Da
 			case s := <-samples:
 				last[s.Instance] = time.Now()
 				data.UpdateSensors(s.Instance, s.Tenths, s.Humidity)
+				// Only successful BLE samples advance the optional monitoring file.
+				if heartbeat != "" && last[s.Instance].After(nextHeartbeat) {
+					nextHeartbeat = last[s.Instance].Add(time.Minute)
+					if err := os.WriteFile(heartbeat, []byte("ok\n"), 0600); err != nil {
+						slog.Warn("Failed to update SwitchBot heartbeat", "err", err)
+					}
+				}
 			case now := <-timer.C:
 				expireMeters(data, last, now)
 			}
@@ -67,9 +76,11 @@ func startCatalog(parent context.Context, catalog switchbot.Catalog, syncNames b
 		return func() { cancel(); stop() }
 	}
 	applyNames := func(c switchbot.Catalog) {
+		names := make(map[byte]string, len(c))
 		for _, m := range c {
-			data.SetMeterName(byte(m.Instance), m.Name)
+			names[byte(m.Instance)] = m.Name
 		}
+		data.SetMeterNames(names)
 	}
 	applyNames(catalog)
 	done := make(chan struct{})
