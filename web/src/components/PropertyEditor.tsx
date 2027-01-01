@@ -6,7 +6,7 @@ import { PropertyInputControl } from './PropertyEditControls/PropertyInputContro
 import { PropertySliderControl } from './PropertyEditControls/PropertySliderControl';
 import { PropertyDisplay } from './PropertyDisplay';
 import { HexViewer } from './HexViewer';
-import { isPropertySettable, formatPropertyValue, shouldShowHexViewer } from '@/libs/propertyHelper';
+import { getPropertyDescriptor, isPropertySettable, formatPropertyValue, shouldShowHexViewer } from '@/libs/propertyHelper';
 import { getCurrentLocale } from '@/libs/languageHelper';
 import { shouldUseImmediateSlider } from '@/libs/deviceTypeHelper';
 import type { PropertyDescriptor, PropertyValue, Device, PropertyDescriptionData, DeviceAlias } from '@/hooks/types';
@@ -142,6 +142,17 @@ export function PropertyEditor({
 
   // Check if this property should use immediate slider control
   const classCode = device.eoj.split(':')[0];
+  // A native mode can explain an empty C1, but is never a writable C1 alias.
+  const mode = device.properties.F0?.string;
+  let currentLabel: string | undefined;
+  if (device.cloudName && classCode === '0139' && epc === 'C1' && !currentValue.string &&
+      !device.isOffline && device.properties['80']?.string === 'on' && mode) {
+    const native = getPropertyDescriptor('F0', propertyDescriptions ?? {}, classCode, currentLang);
+    const label = currentLang === 'ja' ? native?.aliasTranslations?.[mode] ?? mode : mode;
+    currentLabel = currentLang === 'ja'
+      ? `${label}（${isConnected === false ? '前回取得' : '現在'}）`
+      : `${label} (${isConnected === false ? 'last reported' : 'current'})`;
+  }
   const useImmediateSlider = hasNumberDesc && shouldUseImmediateSlider(epc, classCode);
 
   // Check if property is settable
@@ -198,6 +209,7 @@ export function PropertyEditor({
   const renderPropertyControl = () => {
     switch (controlType) {
       case 'display':
+        if (currentLabel) return <span>{currentLabel}</span>;
         return (
           <PropertyDisplay
             currentValue={currentValue}
@@ -231,6 +243,7 @@ export function PropertyEditor({
             {/* Show alias dropdown only when not editing numeric input */}
             {!isInputEditing && (
               <PropertySelectControl
+                currentLabel={currentLabel}
                 value={aliasChange.displayValue || ''}
                 aliases={descriptor?.aliases || {}}
                 aliasTranslations={descriptor?.aliasTranslations}
