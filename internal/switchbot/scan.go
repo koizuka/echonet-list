@@ -241,7 +241,7 @@ func meterModel(s []byte) string {
 	// Device types: https://github.com/OpenWonderLabs/SwitchBotAPI-BLE#device-types
 	var model string
 	switch id {
-	case 'v':
+	case 'v', 'V':
 		model = "Hub2"
 	case 'T', 't':
 		model = "Meter"

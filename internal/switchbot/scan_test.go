@@ -119,6 +119,8 @@ func TestHub2Advertisement(t *testing.T) {
 		want string
 	}{
 		{[]byte{0x76, 0}, m, "Hub2 25.9 43 -"},
+		{[]byte{0x56, 0}, m, "Hub2 25.9 43 -"},
+		{[]byte{0xd6, 0}, m, "Hub2 25.9 43 -"},
 		{[]byte{0xf6, 0, 60}, m[:16], "Hub2 25.9 43 -"},
 		{[]byte{0x76}, m[:15], "Hub2 - - -"},
 		{[]byte{0x76}, make([]byte, 16), "Hub2 - - -"},
