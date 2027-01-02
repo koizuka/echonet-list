@@ -96,14 +96,14 @@ func (h *DataManagementHandler) detectAndRegisterPropertyChanges(device IPAndEOJ
 	}
 
 	level := propertyUpdateLogLevel(device, changedProperties)
-	logger := slog.Default()
-	if len(changedProperties) > 0 && logger.Enabled(context.Background(), level) {
+	ctx := context.Background()
+	if len(changedProperties) > 0 && slog.Default().Enabled(ctx, level) {
 		classCode := device.EOJ.ClassCode()
 		changes := make([]string, len(changedProperties))
 		for i, p := range changedProperties {
 			changes[i] = p.StringForClass(classCode)
 		}
-		logger.Log(context.Background(), level, "プロパティ更新", "device", h.DeviceStringWithAlias(device), "count", len(changedProperties), "changes", strings.Join(changes, ", "))
+		slog.Log(ctx, level, "プロパティ更新", "device", h.DeviceStringWithAlias(device), "count", len(changedProperties), "changes", strings.Join(changes, ", "))
 	}
 
 	// デバイスのプロパティを登録（propMutexのロックなしで呼び出し）

@@ -258,6 +258,17 @@ func TestMeterMeasurementLogging(t *testing.T) {
 	require.NoError(t, err)
 	defer h.Close()
 	h.data.RegisterSensors([]byte{1})
+	var logs syncBuffer
+	var level slog.LevelVar
+	level.Set(slog.LevelInfo)
+	prev := slog.Default()
+	defer slog.SetDefault(prev)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: &level})))
+	output := func() string {
+		logs.mu.Lock()
+		defer logs.mu.Unlock()
+		return logs.buf.String()
+	}
 	h.data.UpdateSensors(1, 201, 33)
 	h.data.UpdateSensors(1, 202, 34)
 	for _, want := range [][]byte{{0, 201}, {33}, {0, 202}, {34}} {
@@ -269,4 +280,10 @@ func TestMeterMeasurementLogging(t *testing.T) {
 			t.Fatal("missing measurement notification")
 		}
 	}
+	require.NotContains(t, output(), "プロパティ更新")
+	h.data.UpdateMeterBattery(1, 75)
+	require.Contains(t, output(), "level=INFO msg=プロパティ更新")
+	level.Set(slog.LevelDebug)
+	h.data.UpdateSensors(1, 203, 35)
+	require.Contains(t, output(), "level=DEBUG msg=プロパティ更新")
 }
