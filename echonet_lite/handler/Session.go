@@ -400,6 +400,8 @@ func (s *Session) MainLoop() {
 			echonet_lite.ESVINFC_Res,
 			echonet_lite.ESVINF_REQ_SNA,
 			echonet_lite.ESVSetGet_Res, echonet_lite.ESVSetGet_SNA:
+			// Late responses still prove reachability after the request callback expires.
+			s.recordNodeActivity(addr.IP)
 			// Get the callback while holding the lock
 			s.mu.RLock()
 			key := MakeKey(msg)
@@ -410,7 +412,6 @@ func (s *Session) MainLoop() {
 			if ok {
 				for _, esv := range entry.ESVs {
 					if esv == msg.ESV {
-						s.recordNodeActivity(addr.IP)
 						var complete CallbackCompleteStatus
 						complete, err = entry.Callback(addr.IP, msg)
 						if complete == CallbackFinished {
