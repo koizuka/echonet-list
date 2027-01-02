@@ -60,7 +60,7 @@ func TestSession_OfflineLogSuppression(t *testing.T) {
 	}
 
 	// notifyDeviceTimeoutは常にErrMaxRetriesReachedエラーを返す
-	err = session.notifyDeviceTimeout(device, 0)
+	err = session.notifyDeviceTimeout(device, time.Now())
 	if err == nil {
 		t.Error("Expected error from notifyDeviceTimeout")
 	}
@@ -90,7 +90,7 @@ func TestSession_OfflineLogSuppressionWithNilFunc(t *testing.T) {
 	defer session.Close()
 
 	// notifyDeviceTimeoutを直接呼び出してテスト
-	err = session.notifyDeviceTimeout(device, 0)
+	err = session.notifyDeviceTimeout(device, time.Now())
 	if err == nil {
 		t.Error("Expected error from notifyDeviceTimeout")
 	}
@@ -147,7 +147,7 @@ func TestSession_OnlineDeviceLogging(t *testing.T) {
 	}
 
 	// notifyDeviceTimeoutを直接呼び出してテスト
-	err = session.notifyDeviceTimeout(device, 0)
+	err = session.notifyDeviceTimeout(device, time.Now())
 	if err == nil {
 		t.Error("Expected error from notifyDeviceTimeout")
 	}
@@ -197,5 +197,50 @@ func TestSession_IsOfflineFuncAccess(t *testing.T) {
 
 	if !result {
 		t.Error("Expected device to be offline according to mock function")
+	}
+}
+
+func TestNodeProfileTimeoutAfterActivity(t *testing.T) {
+	ip := net.ParseIP("192.0.2.1")
+	profile := IPAndEOJ{IP: ip, EOJ: echonet_lite.NodeProfileObject}
+	for _, tc := range []struct {
+		name        string
+		wantOffline bool
+	}{
+		{"silent", true}, {"old response", true}, {"other IP", true}, {"response", false}, {"INF", false}, {"queued", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Session{TimeoutCh: make(chan SessionTimeoutEvent, 1), lastAliveTime: make(map[string]time.Time)}
+			start := time.Now().Add(-time.Minute)
+			switch tc.name {
+			case "old response":
+				s.lastNodeActivity = map[string]time.Time{ip.String(): start.Add(-time.Second)}
+			case "other IP":
+				s.recordNodeActivity(net.ParseIP("192.0.2.2"))
+			case "response":
+				s.recordNodeActivity(ip.To4())
+			case "INF":
+				s.SignalDeviceAlive(IPAndEOJ{IP: ip, EOJ: echonet_lite.MakeEOJ(0x0130, 1)})
+			}
+			if _, ok := s.notifyDeviceTimeout(profile, start).(ErrMaxRetriesReached); !ok {
+				t.Fatal("lost request timeout")
+			}
+			if tc.name == "queued" {
+				s.recordNodeActivity(ip)
+			}
+			mock := NewMockOfflineManager()
+			select {
+			case ev := <-s.TimeoutCh:
+				handleTimeoutNotification(DeviceNotification{Device: ev.Device, Type: DeviceTimeout, Error: ev.Error}, s, mock)
+			default:
+				t.Fatal("lost timeout notification")
+			}
+			if got := len(mock.setOfflineByIPCalls) > 0; got != tc.wantOffline {
+				t.Fatalf("offline = %v, want %v", got, tc.wantOffline)
+			}
+			if !s.getLastAliveTime(profile).IsZero() {
+				t.Fatal("sibling activity reset profile retries")
+			}
+		})
 	}
 }

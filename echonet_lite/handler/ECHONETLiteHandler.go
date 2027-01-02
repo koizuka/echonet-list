@@ -52,6 +52,17 @@ type OfflineManager interface {
 	SetOfflineByIP(ip net.IP, offline bool)
 }
 
+// Check at consumption time so responses arriving while the timeout is queued also count.
+func handleTimeoutNotification(ev DeviceNotification, session *Session, manager OfflineManager) {
+	if timeout, ok := ev.Error.(ErrMaxRetriesReached); ok && session != nil &&
+		ev.Device.EOJ.ClassCode() == echonet_lite.NodeProfile_ClassCode &&
+		session.nodeActiveSince(ev.Device.IP, timeout.startedAt) {
+		slog.Info("Keeping node online after activity during profile request", "device", ev.Device.Specifier())
+		return
+	}
+	handleDeviceTimeout(ev.Device, manager)
+}
+
 // handleDeviceTimeout processes device timeout events based on device type
 // For NodeProfile: marks all devices with the same IP as offline
 // For other devices: marks as offline only if the NodeProfile is already offline
@@ -353,7 +364,7 @@ func NewECHONETLiteHandler(ctx context.Context, options ECHONETLieHandlerOptions
 	go func() {
 		for ev := range subscribedCh {
 			if ev.Type == DeviceTimeout {
-				handleDeviceTimeout(ev.Device, data)
+				handleTimeoutNotification(ev, session, data)
 			}
 			if ev.Type == DeviceOnline {
 				handleDeviceOnline(ev.Device, handler)
