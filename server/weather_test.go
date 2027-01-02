@@ -1,8 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,5 +91,47 @@ func TestWeatherCacheDuringFailedRefresh(t *testing.T) {
 	retry := at.Add(time.Minute)
 	if got := cache.get(retry, func() weatherReport { return weatherReport{Observed: retry} }); got.Observed != retry {
 		t.Error("missing retry")
+	}
+}
+
+func TestObservationFileRollover(t *testing.T) {
+	const valid = `{"20270102235000":{"temp":[1,0]}}`
+	for _, tc := range []struct {
+		name               string
+		status             int
+		previous           string
+		minute             int
+		wantData, wantWarn bool
+	}{
+		{"midnight fallback", 404, valid, 4, true, false},
+		{"stale previous", 404, valid, 21, false, true},
+		{"invalid quality", 404, `{"20270102235000":{"temp":[1,1]}}`, 4, false, true},
+		{"both missing", 404, "", 4, false, true},
+		{"server error", 503, valid, 4, true, true},
+		{"outside fallback", 404, valid, 35, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/amedas/data/point/43256/20270103_00.json":
+					w.WriteHeader(tc.status)
+				case "/amedas/data/point/43256/20270102_21.json":
+					if tc.previous == "" {
+						http.NotFound(w, r)
+						return
+					}
+					_, _ = w.Write([]byte(tc.previous))
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+				}
+			}))
+			defer server.Close()
+			var out bytes.Buffer
+			var report weatherReport
+			report.loadObservations(server.URL+"/", "43256", time.Date(2027, 1, 3, 0, tc.minute, 0, 0, japanTime), slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			if (report.Temperature != nil) != tc.wantData || strings.Contains(out.String(), "level=WARN") != tc.wantWarn || strings.Contains(out.String(), "level=DEBUG") == tc.wantWarn {
+				t.Fatalf("unexpected report %+v, log %s", report, out.String())
+			}
+		})
 	}
 }

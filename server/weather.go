@@ -78,47 +78,69 @@ func (f forecasts) today(area string, now time.Time) string {
 	return ""
 }
 
-func jmaJSON(path string, dst any) error {
+type jmaHTTPError struct {
+	path, status string
+	code         int
+}
+
+func (e *jmaHTTPError) Error() string { return fmt.Sprintf("%s: %s", e.path, e.status) }
+
+func jmaJSON(base, path string, dst any) error {
 	client := http.Client{Timeout: 4 * time.Second}
-	res, err := client.Get(jmaBase + path)
+	res, err := client.Get(base + path)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", path, res.Status)
+		return &jmaHTTPError{path: path, status: res.Status, code: res.StatusCode}
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(dst)
 }
 
 func loadWeather(cfg config.WeatherConfig, now time.Time) weatherReport {
 	w := weatherReport{Name: cmp.Or(cfg.Name, cfg.Station)}
-	// Point files cover three hours. At a boundary the new file may not exist yet.
-	block := now.In(japanTime).Truncate(3 * time.Hour)
-	for _, at := range []time.Time{block, block.Add(-3 * time.Hour)} {
-		if now.Sub(at) >= 3*time.Hour+30*time.Minute {
-			break
-		}
-		var rows observations
-		path := "amedas/data/point/" + cfg.Station + "/" + at.Format("20060102_15") + ".json"
-		if err := jmaJSON(path, &rows); err != nil {
-			slog.Warn("Failed to fetch observations", "error", err)
-			continue
-		}
-		w.observe(rows, now)
-		if !w.Observed.IsZero() {
-			break
-		}
-	}
+	w.loadObservations(jmaBase, cfg.Station, now, slog.Default())
 	if cfg.Office != "" && cfg.Area != "" {
 		var f forecasts
-		if err := jmaJSON("forecast/data/forecast/"+cfg.Office+".json", &f); err != nil {
+		if err := jmaJSON(jmaBase, "forecast/data/forecast/"+cfg.Office+".json", &f); err != nil {
 			slog.Warn("Failed to fetch forecast", "error", err)
 		} else {
 			w.Forecast = f.today(cfg.Area, now)
 		}
 	}
 	return w
+}
+
+func (w *weatherReport) loadObservations(base, station string, now time.Time, logger *slog.Logger) {
+	// Point files cover three hours. At a boundary the new file may not exist yet.
+	var pending *jmaHTTPError
+	block := now.In(japanTime).Truncate(3 * time.Hour)
+	for _, at := range []time.Time{block, block.Add(-3 * time.Hour)} {
+		if now.Sub(at) >= 3*time.Hour+30*time.Minute {
+			break
+		}
+		var rows observations
+		path := "amedas/data/point/" + station + "/" + at.Format("20060102_15") + ".json"
+		if err := jmaJSON(base, path, &rows); err != nil {
+			if e, ok := err.(*jmaHTTPError); ok && e.code == http.StatusNotFound && at.Equal(block) {
+				pending = e
+			} else {
+				logger.Warn("Failed to fetch observations", "error", err)
+			}
+			continue
+		}
+		w.observe(rows, now)
+		if !w.Observed.IsZero() {
+			if pending != nil {
+				logger.Debug("Using previous observations while next file is unavailable", "error", pending)
+			}
+			return
+		}
+	}
+	if pending != nil {
+		logger.Warn("Failed to fetch observations", "error", pending)
+	}
 }
 
 type weatherCache struct {
