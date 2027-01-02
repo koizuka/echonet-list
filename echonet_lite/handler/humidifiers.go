@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+var errHumidifierBusy = errors.New("humidifier busy")
+
 type HumidifierPower interface {
 	Read(context.Context) (switchbot.HumidifierState, error)
 	Set(context.Context, byte, byte) (switchbot.HumidifierState, error)
@@ -80,7 +82,7 @@ func (d *DataManagementHandler) syncPower(parent context.Context, dev IPAndEOJ, 
 		return DeviceAndProperties{}, errors.New("unconfigured humidifier")
 	}
 	if !m.mu.TryLock() {
-		return DeviceAndProperties{}, errors.New("humidifier busy")
+		return DeviceAndProperties{}, errHumidifierBusy
 	}
 	defer m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
@@ -229,7 +231,7 @@ func (d *DataManagementHandler) setHumidifierTarget(parent context.Context, dev 
 		return DeviceAndProperties{}, errors.New("invalid humidifier target")
 	}
 	if !m.mu.TryLock() {
-		return DeviceAndProperties{}, errors.New("humidifier busy")
+		return DeviceAndProperties{}, errHumidifierBusy
 	}
 	defer m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)

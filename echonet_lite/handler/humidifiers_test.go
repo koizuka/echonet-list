@@ -296,3 +296,40 @@ func TestTargetWaitsForFreshAdvertisement(t *testing.T) {
 		}
 	})
 }
+
+func TestPeriodicRefreshSkipsOnlyBusyHumidifier(t *testing.T) {
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	require.NoError(t, err)
+	defer h.Close()
+	h.comm = &CommunicationHandler{ctx: t.Context(), dataAccessor: h.data}
+	busy, other := &fakeHumidityPower{}, &fakeHumidityPower{}
+	h.ConfigureHumidifiers(map[byte]Humidifier{1: {Name: "Busy", Power: busy}, 2: {Name: "Other", Power: other}})
+	dev := humidifierDevice(1)
+	require.NoError(t, h.UpdatePeriodicProperties(true))
+	require.False(t, h.data.IsOffline(dev))
+	m := h.data.humidifiers[dev.EOJ]
+	func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		require.NoError(t, h.UpdatePeriodicProperties(true))
+		require.Equal(t, 1, busy.reads)
+		require.Equal(t, 2, other.reads)
+		require.False(t, h.data.IsOffline(dev))
+
+		// Manual refreshes (including all-device requests) and writes still report contention.
+		require.ErrorIs(t, h.UpdateProperties(FilterCriteria{}, true), errHumidifierBusy)
+		_, err := h.comm.SetProperties(dev, Properties{{EPC: 0x80, EDT: []byte{0x30}}})
+		require.ErrorIs(t, err, errHumidifierBusy)
+		_, err = h.comm.SetProperties(dev, Properties{{EPC: 0xc0, EDT: []byte{50}}})
+		require.ErrorIs(t, err, errHumidifierBusy)
+		require.Zero(t, busy.writes)
+
+		other.err = errors.New("status unavailable")
+		require.ErrorIs(t, h.UpdatePeriodicProperties(true), other.err)
+		require.True(t, h.data.IsOffline(humidifierDevice(2)))
+	}()
+	other.err = nil
+	require.NoError(t, h.UpdatePeriodicProperties(true))
+	require.Equal(t, 2, busy.reads)
+	require.False(t, h.data.IsOffline(humidifierDevice(2)))
+}
