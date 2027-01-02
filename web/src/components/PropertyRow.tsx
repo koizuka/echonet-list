@@ -2,7 +2,7 @@ import { BatteryLevel } from './BatteryLevel';
 import { Sun } from 'lucide-react';
 import { PropertyEditor } from './PropertyEditor';
 import { PropertyDisplay } from './PropertyDisplay';
-import { getPropertyName, getPropertyDescriptor, isPropertySettable } from '@/libs/propertyHelper';
+import { formatPropertyValue, getPropertyName, getPropertyDescriptor, isPropertySettable } from '@/libs/propertyHelper';
 import { isSensorProperty, SENSOR_PROPERTY_ICONS, getSensorIconColor } from '@/libs/sensorPropertyHelper';
 import { getCurrentLocale } from '@/libs/languageHelper';
 import type { Device, PropertyValue, PropertyDescriptionData, DeviceAlias } from '@/hooks/types';
@@ -53,6 +53,25 @@ export function PropertyRow({
   const sensorKey = `${classCode}:${epc}`;
   const SensorIconComponent = SENSOR_PROPERTY_ICONS[sensorKey];
   const sensorIconColor = getSensorIconColor(classCode, epc, value);
+
+  if (isCompact && device.cloudName && classCode === '0139' && epc === 'C5' && !isSettable) {
+    const empty = value.string === 'empty';
+    const bars = ['empty', 'low', 'medium', 'high'].indexOf(value.string ?? '');
+    return (
+      <div className={`ml-auto mb-1 flex items-center gap-1 text-xs ${empty ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
+        {bars >= 0 && (
+          <svg aria-hidden="true" className="size-4" viewBox="0 0 16 16" fill="none">
+            <rect x="2.5" y="1.5" width="11" height="13" rx="2" stroke="currentColor" />
+            {[0, 1, 2].slice(0, bars).map(i => (
+              <rect key={i} x="4.5" y={10.5 - i * 3.5} width="7" height="2" rx="0.5" fill="currentColor" />
+            ))}
+          </svg>
+        )}
+        <span>{propertyName}</span>
+        <span>{formatPropertyValue(value, propertyDescriptor, currentLang)}</span>
+      </div>
+    );
+  }
 
   if (device.blindName && classCode === '0260' && epc === 'F5' && isSettable) {
     return <PropertyEditor device={device} epc={epc} currentValue={value} descriptor={propertyDescriptor}
