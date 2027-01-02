@@ -161,6 +161,24 @@ describe('DeviceCard', () => {
     expect(screen.queryByTestId('alias-select-trigger-C1')).toBeNull();
   });
 
+  it.each([['empty', '空'], ['low', '少'], ['medium', '中'], ['high', '多']])(
+    'shows tank level %s once in the footer and highlights only empty', (level, label) => {
+      vi.mocked(getCurrentLocale).mockReturnValue('ja');
+      const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
+        '80': { string: 'off' }, C5: { string: level },
+      } };
+      const descriptions = { '0139': { classCode: '0139', properties: {
+        C5: { description: 'タンク水量', aliasTranslations: { [level]: label } },
+      } } };
+      render(<DeviceCard device={device} devices={{}} isExpanded={false} aliases={{}}
+        onToggleExpansion={vi.fn()} propertyDescriptions={descriptions} getDeviceClassCode={() => '0139'}
+        onPropertyChange={mockOnPropertyChange} />);
+      const water = screen.getByText(label);
+      expect(water.closest('.border-t')).toContainElement(screen.getByText('タンク水量'));
+      expect(!!water.closest('.text-destructive')).toBe(level === 'empty');
+    },
+  );
+
   it.each([true, false])('shows fresh read-only BLE target and water below the mode (expanded: %s)', expanded => {
     vi.mocked(getCurrentLocale).mockReturnValue('ja');
     const descriptions = { '0139': { classCode: '0139', properties: {

@@ -158,8 +158,10 @@ export function DeviceCard({
   );
 
   // For compact view, separate sensor and non-sensor properties
-  const primarySensorProps = primaryProps.filter(([epc]) => isSensorProperty(classCode, epc));
-  const primaryNonSensorProps = primaryProps.filter(([epc]) => !isSensorProperty(classCode, epc));
+  const inFooter = (epc: string) => isSensorProperty(classCode, epc) ||
+    (classCode === '0139' && !!device.cloudName && epc === 'C5');
+  const primarySensorProps = primaryProps.filter(([epc]) => inFooter(epc));
+  const primaryNonSensorProps = primaryProps.filter(([epc]) => !inFooter(epc));
 
 
   return (
