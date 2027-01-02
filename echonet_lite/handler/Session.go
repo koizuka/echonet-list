@@ -35,6 +35,7 @@ type SessionTimeoutEvent struct {
 
 // ErrMaxRetriesReached は最大再送回数に達したことを示すエラー
 type ErrMaxRetriesReached struct {
+	startedAt     time.Time
 	MaxRetries    int
 	Device        echonet_lite.IPAndEOJ
 	TotalDuration time.Duration
@@ -131,8 +132,9 @@ type Session struct {
 	rng              *mathrand.Rand                    // スレッドセーフな乱数生成器
 
 	// INFメッセージ受信によるデバイス生存確認
-	aliveMu       sync.RWMutex         // lastAliveTime用の排他制御
-	lastAliveTime map[string]time.Time // デバイスキー -> 最終生存確認時刻
+	lastNodeActivity map[string]time.Time // IP-level evidence, independent of per-EOJ INF retry resets
+	aliveMu          sync.RWMutex         // lastAliveTime用の排他制御
+	lastAliveTime    map[string]time.Time // デバイスキー -> 最終生存確認時刻
 
 	// 進行中の SET（同じ機器・同じ値の重複送信を防ぐ）。mu で保護
 	inflightSets map[string]*inflightSet
@@ -174,9 +176,25 @@ func makeAliveKey(device echonet_lite.IPAndEOJ) string {
 	return fmt.Sprintf("%s:%04X:%02X", device.IP.String(), uint16(device.EOJ.ClassCode()), device.EOJ.InstanceCode())
 }
 
+func (s *Session) recordNodeActivity(ip net.IP) {
+	s.aliveMu.Lock()
+	defer s.aliveMu.Unlock()
+	if s.lastNodeActivity == nil {
+		s.lastNodeActivity = make(map[string]time.Time)
+	}
+	s.lastNodeActivity[ip.String()] = time.Now()
+}
+
+func (s *Session) nodeActiveSince(ip net.IP, start time.Time) bool {
+	s.aliveMu.RLock()
+	defer s.aliveMu.RUnlock()
+	return !start.IsZero() && s.lastNodeActivity[ip.String()].After(start)
+}
+
 // SignalDeviceAlive はデバイスが生存していることを記録する
 // INFメッセージを受信した際に呼び出され、リトライ中のタイムアウト判定に使用される
 func (s *Session) SignalDeviceAlive(device echonet_lite.IPAndEOJ) {
+	s.recordNodeActivity(device.IP)
 	s.aliveMu.Lock()
 	defer s.aliveMu.Unlock()
 	key := makeAliveKey(device)
@@ -382,6 +400,8 @@ func (s *Session) MainLoop() {
 			echonet_lite.ESVINFC_Res,
 			echonet_lite.ESVINF_REQ_SNA,
 			echonet_lite.ESVSetGet_Res, echonet_lite.ESVSetGet_SNA:
+			// Late responses still prove reachability after the request callback expires.
+			s.recordNodeActivity(addr.IP)
 			// Get the callback while holding the lock
 			s.mu.RLock()
 			key := MakeKey(msg)
@@ -565,6 +585,7 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 	// 受信側（MainLoop）はコールバックをテーブルから取り出してから呼ぶので、
 	// 登録を解除しただけでは、タイムアウト確定後に古いコールバックが呼ばれることがある
 	var settled atomic.Bool
+	startedAt := time.Now()
 
 	msg, key := s.prepareStartGetProperties(device, EPCs, func(device echonet_lite.IPAndEOJ, success bool, properties echonet_lite.Properties, FailedEPCs []echonet_lite.EPCType) (CallbackCompleteStatus, error) {
 		if !settled.CompareAndSwap(false, true) {
@@ -607,7 +628,7 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 					// 最大再送回数に達した場合
 					s.UnregisterCallback(key)
 					if settled.CompareAndSwap(false, true) {
-						_ = s.notifyDeviceTimeout(device, 0)
+						_ = s.notifyDeviceTimeout(device, startedAt)
 					}
 					return
 				}
@@ -631,8 +652,10 @@ func (s *Session) StartGetPropertiesWithRetry(ctx1 context.Context, device echon
 }
 
 // notifyDeviceTimeout - デバイスタイムアウトを詳細情報付きで通知
-func (s *Session) notifyDeviceTimeout(device echonet_lite.IPAndEOJ, totalDuration time.Duration) error {
+func (s *Session) notifyDeviceTimeout(device echonet_lite.IPAndEOJ, startedAt time.Time) error {
+	totalDuration := time.Since(startedAt)
 	maxRetriesErr := ErrMaxRetriesReached{
+		startedAt:     startedAt,
 		MaxRetries:    s.MaxRetries,
 		Device:        device,
 		TotalDuration: totalDuration,
@@ -729,7 +752,10 @@ func (s *Session) waitForResponseWithRetry(
 
 	// 再送カウンタと時間追跡
 	retryCount := 0
-	startTime := time.Now()
+	startTime := policy.start
+	if startTime.IsZero() {
+		startTime = time.Now()
+	}
 	lastRetryTime := startTime // 最後のリトライ試行時刻（INFによるリセット判定用）
 
 	// 初回のタイマーをジッタ付きで作成
@@ -767,8 +793,7 @@ func (s *Session) waitForResponseWithRetry(
 
 			if retryCount >= s.MaxRetries {
 				// 最大再送回数に達した場合
-				totalDuration := time.Since(startTime)
-				return nil, s.notifyDeviceTimeout(device, totalDuration)
+				return nil, s.notifyDeviceTimeout(device, startTime)
 			}
 
 			// 次の再送間隔をジッタ付きで計算 (retryCountをパラメータとして渡す)
@@ -947,6 +972,7 @@ func (s *Session) sendRequestWithContextBroadcast(
 
 	// ブロードキャストメッセージを送信（送信エラーは応答なしと同じに扱い、各インスタンスの再送に任せる。
 	// ここで打ち切ると、どのインスタンスもタイムアウト通知に至らずオフラインにならない (#1036)）
+	startedAt := time.Now()
 	_ = s.sendMessage(devices[0].IP, broadcastMsg)
 
 	// 各インスタンス用にgoroutineでwaitForResponseWithRetryを実行
@@ -967,7 +993,7 @@ func (s *Session) sendRequestWithContextBroadcast(
 			}
 
 			// 各デバイス用の応答待ち（最初の送信は既に完了）
-			respMsg, err := s.waitForResponseWithRetry(ctx, deviceResp.device, deviceMsg, deviceResp.responseCh, retryPolicy{})
+			respMsg, err := s.waitForResponseWithRetry(ctx, deviceResp.device, deviceMsg, deviceResp.responseCh, retryPolicy{start: startedAt})
 			if err == nil {
 				deviceResp.responded = true
 				deviceResp.response = respMsg
