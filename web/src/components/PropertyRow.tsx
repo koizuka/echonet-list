@@ -58,7 +58,7 @@ export function PropertyRow({
     const empty = value.string === 'empty';
     const bars = ['empty', 'low', 'medium', 'high'].indexOf(value.string ?? '');
     return (
-      <div className={`ml-auto mb-1 flex items-center gap-1 text-xs ${empty ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
+      <div className={`ml-auto flex items-center gap-1 text-xs ${empty ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
         {bars >= 0 && (
           <svg aria-hidden="true" className="size-4" viewBox="0 0 16 16" fill="none">
             <rect x="2.5" y="1.5" width="11" height="13" rx="2" stroke="currentColor" />
@@ -103,7 +103,7 @@ export function PropertyRow({
   if (isCompact && isSensor && SensorIconComponent) {
     // Sensor properties in compact mode: icon + value only
     return (
-      <div className="inline-flex items-center gap-1 text-xs mr-3 mb-1" title={sensorLabel ?? propertyName}>
+      <div className="inline-flex items-center gap-1 text-xs" title={sensorLabel ?? propertyName}>
         {sensorLabel && <span className="sr-only">{sensorLabel} </span>}
         <SensorIconComponent className={`h-3 w-3 ${sensorIconColor}`} />
         <div>

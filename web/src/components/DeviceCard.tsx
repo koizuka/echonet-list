@@ -77,6 +77,14 @@ interface DeviceCardProps {
   serverStartupTime?: Date | null;
 }
 
+function DeviceFooter({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="border-t py-2">
+      <div className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1">{children}</div>
+    </div>
+  );
+}
+
 export function DeviceCard({
   device: primary,
   isExpanded,
@@ -161,8 +169,10 @@ export function DeviceCard({
 
   // For compact view, separate sensor and non-sensor properties
   const inFooter = (epc: string) => isSensorProperty(classCode, epc) ||
-    (classCode === '0139' && !!device.cloudName && epc === 'C5');
-  const primarySensorProps = primaryProps.filter(([epc]) => inFooter(epc));
+    (classCode === '0139' && !!device.cloudName && epc === 'C5') ||
+    (classCode === '0260' && !!device.blindName && epc === 'F2');
+  const footerProps = primaryProps.filter(([epc]) =>
+    inFooter(epc) && shouldShowPropertyInCompactMode(epc, device, classCode));
   const primaryNonSensorProps = primaryProps.filter(([epc]) => !inFooter(epc));
 
 
@@ -318,7 +328,7 @@ export function DeviceCard({
         {/* Main content area that grows to fill space */}
         <div className="flex-1">
           {/* Show primary properties */}
-          {primaryProps.length > 0 && (
+          {(isExpanded ? primaryProps : primaryNonSensorProps).length > 0 && (
             <div className={`${isExpanded ? 'space-y-3' : 'space-y-0.5'} ${!isExpanded ? 'mb-2' : 'mb-3'}`}>
               {isExpanded ? (
                 // Expanded mode: show all properties as separate rows
@@ -364,7 +374,7 @@ export function DeviceCard({
 
           {/* Show secondary properties only when expanded */}
           {isExpanded && secondaryProps.length > 0 && (
-            <div className="border-t pt-2">
+            <div className="border-t py-2">
               <h4 className="text-xs font-medium mb-2 text-muted-foreground">
                 {texts.otherProperties}
               </h4>
@@ -391,59 +401,54 @@ export function DeviceCard({
 
         </div>
 
-        {/* Sensor properties in compact mode - positioned at the bottom */}
-        {!isExpanded && (device.meterName || primarySensorProps.length > 0) && (
-          <div className="border-t pt-2 mt-2">
-            <div className="flex flex-wrap items-center">
-              {device.meterName ? (
-                device.isOffline ? (
-                  <span className="mb-1 text-sm font-medium">{texts.offline}</span>
-                ) : readings.map(({ code, sensor, reading, label, value }) => (
-                  <PropertyRow
-                    key={code}
-                    device={sensor ?? device}
-                    epc="E0"
-                    value={reading ?? { string: value }}
-                    isCompact
-                    sensorLabel={label}
-                    onPropertyChange={onPropertyChange}
-                    propertyDescriptions={propertyDescriptions}
-                    classCode={code}
-                    isConnected={isConnected}
-                  />
-                ))
-              ) : primarySensorProps
-                .filter(([epc]) => shouldShowPropertyInCompactMode(epc, device, classCode))
-                .map(([epc, value]) => (
-                  <PropertyRow
-                    key={epc}
-                    device={device}
-                    epc={epc}
-                    value={value}
-                    isCompact={true}
-                    onPropertyChange={onPropertyChange}
-                    propertyDescriptions={propertyDescriptions}
-                    classCode={classCode}
-                    isConnected={isConnected}
-                    allDevices={devices}
-                    aliases={aliases}
-                    getDeviceClassCode={getDeviceClassCode}
-                  />
-                ))}
-              {device.meterName && !device.isHub2 && !device.isOffline && device.properties.F2?.number != null && (
-                <BatteryLevel level={device.properties.F2.number} />
-              )}
-            </div>
-          </div>
+        {!isExpanded && (device.meterName || footerProps.length > 0) && (
+          <DeviceFooter>
+            {device.meterName ? (
+              device.isOffline ? (
+                <span className="text-sm font-medium">{texts.offline}</span>
+              ) : readings.map(({ code, sensor, reading, label, value }) => (
+                <PropertyRow
+                  key={code}
+                  device={sensor ?? device}
+                  epc="E0"
+                  value={reading ?? { string: value }}
+                  isCompact
+                  sensorLabel={label}
+                  onPropertyChange={onPropertyChange}
+                  propertyDescriptions={propertyDescriptions}
+                  classCode={code}
+                  isConnected={isConnected}
+                />
+              ))
+            ) : footerProps.map(([epc, value]) => (
+              <PropertyRow
+                key={epc}
+                device={device}
+                epc={epc}
+                value={value}
+                isCompact={true}
+                onPropertyChange={onPropertyChange}
+                propertyDescriptions={propertyDescriptions}
+                classCode={classCode}
+                isConnected={isConnected}
+                allDevices={devices}
+                aliases={aliases}
+                getDeviceClassCode={getDeviceClassCode}
+              />
+            ))}
+            {device.meterName && !device.isHub2 && !device.isOffline && device.properties.F2?.number != null && (
+              <BatteryLevel level={device.properties.F2.number} />
+            )}
+          </DeviceFooter>
         )}
 
         {/* Last seen timestamp - only show in expanded mode */}
         {isExpanded && (
-          <div className="border-t pt-2 pb-3 mt-2">
+          <DeviceFooter>
             <p className="text-xs text-muted-foreground">
               {texts.lastSeen}: {new Date(device.lastSeen).toLocaleString()}
             </p>
-          </div>
+          </DeviceFooter>
         )}
       </CardContent>
 
