@@ -1,3 +1,4 @@
+import { TankLevelIcon } from './TankLevelIcon';
 import { TriangleAlert, Unplug } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -131,8 +132,15 @@ export function DashboardCard({
   };
   const alertText = isOffline ? texts.offline : isFaulty ? getFaultText() : null;
 
+  const water = cloudHumidifier && !isOffline ? device.properties.C5?.string : undefined;
+  const waterLabel = water
+    ? (getCurrentLocale() === 'ja' ? 'タンク水量 ' : 'Tank water level ') +
+      formatPropertyValue({ string: water }, getPropertyDescriptor('C5', propertyDescriptions, classCode))
+    : undefined;
+  // Reserve the same 20px row height for two 12px lines on narrow chips.
+  const stackStatus = !!water && statusItems.length > 1;
   const summary = cloudHumidifier && !isOffline ? [source, ...statusItems.map(item => item.value)] : [];
-  const buttonName = [deviceName, ...summary, cloudNotice].filter(Boolean).join(', ');
+  const buttonName = [deviceName, ...summary, waterLabel, cloudNotice].filter(Boolean).join(', ');
 
   // 押した瞬間にスイッチを切り替え、確定までロックする
   const powerChange = usePendingPropertyChange(
@@ -143,7 +151,8 @@ export function DashboardCard({
   return (
     <Card
       className={cn(
-        'py-1.5 px-2.5 border transition-all duration-200',
+        'py-1.5 border transition-all duration-200',
+        water ? '@container px-1.5' : 'px-2.5',
         isOffline
           ? 'border-dashed border-amber-500/70 bg-muted/40'
           : isFaulty
@@ -155,13 +164,14 @@ export function DashboardCard({
       data-testid={`dashboard-card-${device.ip}-${device.eoj}`}
     >
       {/* Line 1: Icon + Status + On/Off control */}
-      <div className="flex items-center justify-between gap-2">
+      <div className={cn('flex items-center justify-between', water ? 'gap-1' : 'gap-2')}>
         {/* Expandable area: Icon + Status */}
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               type="button"
-              className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer text-left rounded-sm -m-1 p-1 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={cn('flex items-center flex-1 min-w-0 cursor-pointer text-left rounded-sm -m-1 p-1 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                water ? 'gap-1' : 'gap-2')}
               onClick={onToggleExpand}
               aria-expanded={isExpanded}
               aria-label={`${buttonName}${alertText ? ` (${alertText})` : ''}: ${isExpanded ? texts.collapse : texts.expand}`}
@@ -175,7 +185,8 @@ export function DashboardCard({
                   data-testid="dashboard-fault-icon"
                 />
               )}
-              <span className="text-xs truncate flex-1">
+              <span className={cn('text-xs truncate flex-1', stackStatus &&
+                '@max-[172px]:flex @max-[172px]:-my-0.5 @max-[172px]:flex-col @max-[172px]:text-[11px] @max-[172px]:leading-3')}>
                 {/* オフライン中の値は最後に受信した古い値なので、現在値と誤解されないよう表示しない */}
                 {isOffline ? (
                   <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
@@ -188,8 +199,8 @@ export function DashboardCard({
                   </span>
                 ) : statusItems.length > 0 ? (
                   statusItems.map((item, index) => (
-                    <span key={index}>
-                      {index > 0 && <span className="text-muted-foreground" aria-hidden="true"> / </span>}
+                    <span key={index} className={stackStatus ? '@max-[172px]:truncate' : undefined}>
+                      {index > 0 && <span className={cn('text-muted-foreground', stackStatus && '@max-[172px]:hidden')} aria-hidden="true"> / </span>}
                       <span className={item.colorClass} aria-label={`${texts.status}: ${item.value}`}>{item.value}</span>
                     </span>
                   ))
@@ -197,10 +208,12 @@ export function DashboardCard({
                   <span className="text-muted-foreground" aria-label={texts.noStatus}>---</span>
                 )}
               </span>
+              {water && <TankLevelIcon level={water} />}
             </button>
           </TooltipTrigger>
           <TooltipContent>
             <p>{deviceName}</p>
+            {waterLabel && <p>{waterLabel}</p>}
             {source && <p>{source}</p>}
             {cloudNotice && <p>{cloudNotice}</p>}
             {alertText && <p>{alertText}</p>}
