@@ -161,8 +161,8 @@ describe('DeviceCard', () => {
     expect(screen.queryByTestId('alias-select-trigger-C1')).toBeNull();
   });
 
-  it.each([['empty', '空'], ['low', '少'], ['medium', '中'], ['high', '多']])(
-    'shows tank level %s once in the footer and highlights only empty', (level, label) => {
+  it.each([['empty', '空', 0], ['low', '少', 1], ['medium', '中', 2], ['high', '多', 3]] as const)(
+    'shows tank level %s once in the footer and highlights only empty', (level, label, bars) => {
       vi.mocked(getCurrentLocale).mockReturnValue('ja');
       const device = { ...mockDevice, eoj: '0139:1', cloudName: 'Room', properties: {
         '80': { string: 'off' }, C5: { string: level },
@@ -175,6 +175,7 @@ describe('DeviceCard', () => {
         onPropertyChange={mockOnPropertyChange} />);
       const water = screen.getByText(label);
       expect(water.closest('.border-t')).toContainElement(screen.getByText('タンク水量'));
+      expect(water.parentElement?.querySelectorAll('svg rect')).toHaveLength(1 + bars); // Frame and fill bars
       expect(!!water.closest('.text-destructive')).toBe(level === 'empty');
     },
   );
