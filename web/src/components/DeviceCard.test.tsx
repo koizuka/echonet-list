@@ -231,12 +231,18 @@ describe('DeviceCard', () => {
       expect(screen.queryByText(ble)).toBeNull();
       rerender(card(meter, true));
       expect(screen.getByText(ble)).toBeInTheDocument();
+      const notice = lang === 'ja' ? 'SwitchBot の報告値（通電は未確認）' : 'SwitchBot report · mains power unverified';
       rerender(card(humidifier, false));
+      expect(screen.getByTitle(notice)).toContainElement(screen.getByLabelText(notice));
+      expect(screen.queryByText(notice)).toBeNull();
       expect(screen.queryByText(cloud)).toBeNull();
       rerender(card(humidifier, true));
+      expect(screen.queryByTitle(notice)).toBeNull();
+      expect(screen.getByText(notice)).toBeInTheDocument();
       expect(screen.getByText(cloud)).toBeInTheDocument();
       rerender(card({ ...mockDevice, name: 'SwitchBot', eoj: '0139:1' }, true));
       expect(screen.queryByText(cloud)).toBeNull();
+      expect(screen.queryByText(notice)).toBeNull();
       expect(screen.queryByText(ble)).toBeNull();
     });
   });

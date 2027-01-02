@@ -33,6 +33,7 @@ const messages = {
     device: 'Device',
     lastSeen: 'Last seen',
     switchBotBLE: 'SwitchBot gateway · BLE',
+    cloudNotice: 'SwitchBot report · mains power unverified',
     switchBotCloud: 'SwitchBot gateway · Cloud API',
   },
   ja: {
@@ -49,6 +50,7 @@ const messages = {
     device: 'デバイス',
     lastSeen: '最終確認',
     switchBotBLE: 'SwitchBot中継 · BLE',
+    cloudNotice: 'SwitchBot の報告値（通電は未確認）',
     switchBotCloud: 'SwitchBot中継 · クラウドAPI',
   },
 };
@@ -177,6 +179,11 @@ export function DeviceCard({
               <CardTitle className="text-sm font-semibold truncate" data-testid="device-title">
                 {aliasInfo.aliasName || device.meterName || device.blindName || device.cloudName || device.name}
               </CardTitle>
+              {!isExpanded && device.cloudName && (
+                <span title={texts.cloudNotice} className="shrink-0 text-muted-foreground">
+                  <Cloud aria-label={texts.cloudNotice} className="size-3.5" />
+                </span>
+              )}
               {/* Multiple alias indicator in compact mode */}
               {!isExpanded && deviceAliasesInfo.aliases.length > 1 && (
                 <div className="inline-flex items-center justify-center w-4 h-4 text-xs font-bold text-primary-foreground bg-primary rounded-full" title={texts.aliasCount(deviceAliasesInfo.aliases.length)}>
@@ -184,11 +191,6 @@ export function DeviceCard({
                 </div>
               )}
             </div>
-            {device.cloudName && (
-              <p className="text-xs text-muted-foreground">
-                {getCurrentLocale() === 'ja' ? 'SwitchBot の報告値（通電は未確認）' : 'SwitchBot report · mains power unverified'}
-              </p>
-            )}
             {aliasInfo.hasAlias && isExpanded && (
               <p className="text-xs text-muted-foreground truncate">
                 {texts.device}: {device.name}
@@ -281,6 +283,9 @@ export function DeviceCard({
               <><Cloud className="size-3.5" aria-hidden="true" />{texts.switchBotCloud}{hasBLE && ' + BLE'}</>
             )}
           </Badge>
+        )}
+        {isExpanded && device.cloudName && (
+          <p className="text-xs text-muted-foreground">{texts.cloudNotice}</p>
         )}
       </CardHeader>
       
