@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"echonet-list/echonet_lite"
 	"errors"
 	"fmt"
@@ -55,6 +56,16 @@ func (h *DataManagementHandler) SaveDeviceInfo() {
 	}
 }
 
+func propertyUpdateLogLevel(device IPAndEOJ, changes []ChangedProperty) slog.Level {
+	switch device.EOJ.ClassCode() {
+	case echonet_lite.TemperatureSensor_ClassCode, echonet_lite.HumiditySensor_ClassCode:
+		if len(changes) == 1 && changes[0].EPC == echonet_lite.EPCSensorMeasurement {
+			return slog.LevelDebug
+		}
+	}
+	return slog.LevelInfo
+}
+
 // detectAndRegisterPropertyChanges は、プロパティの変更を検出し、登録と通知を行う
 func (h *DataManagementHandler) detectAndRegisterPropertyChanges(device IPAndEOJ, properties Properties) []ChangedProperty {
 	// 変更されたプロパティを追跡
@@ -84,13 +95,15 @@ func (h *DataManagementHandler) detectAndRegisterPropertyChanges(device IPAndEOJ
 		}
 	}
 
-	if len(changedProperties) > 0 {
+	level := propertyUpdateLogLevel(device, changedProperties)
+	logger := slog.Default()
+	if len(changedProperties) > 0 && logger.Enabled(context.Background(), level) {
 		classCode := device.EOJ.ClassCode()
 		changes := make([]string, len(changedProperties))
 		for i, p := range changedProperties {
 			changes[i] = p.StringForClass(classCode)
 		}
-		slog.Info("プロパティ更新", "device", h.DeviceStringWithAlias(device), "count", len(changedProperties), "changes", strings.Join(changes, ", "))
+		logger.Log(context.Background(), level, "プロパティ更新", "device", h.DeviceStringWithAlias(device), "count", len(changedProperties), "changes", strings.Join(changes, ", "))
 	}
 
 	// デバイスのプロパティを登録（propMutexのロックなしで呼び出し）

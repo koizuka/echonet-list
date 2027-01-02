@@ -2,6 +2,7 @@ package handler
 
 import (
 	"echonet-list/echonet_lite"
+	"log/slog"
 	"net"
 	"path/filepath"
 	"testing"
@@ -238,5 +239,34 @@ func TestMeterBattery(t *testing.T) {
 	}
 	for _, dev := range sensorPair(2) {
 		require.False(t, d.HasEPCInPropertyMap(dev, GetPropertyMap, epc))
+	}
+}
+
+func TestMeterMeasurementLogging(t *testing.T) {
+	pair := sensorPair(1)
+	reading := ChangedProperty{EPC: echonet_lite.EPCSensorMeasurement}
+	battery := ChangedProperty{EPC: echonet_lite.EPCMeterBattery}
+	for _, dev := range pair {
+		require.Equal(t, slog.LevelDebug, propertyUpdateLogLevel(dev, []ChangedProperty{reading}))
+		require.Equal(t, slog.LevelInfo, propertyUpdateLogLevel(dev, []ChangedProperty{battery}))
+		require.Equal(t, slog.LevelInfo, propertyUpdateLogLevel(dev, []ChangedProperty{reading, battery}))
+	}
+	require.Equal(t, slog.LevelInfo, propertyUpdateLogLevel(humidifierDevice(1), []ChangedProperty{reading}))
+
+	// History consumes these notifications even when the logger filters DEBUG.
+	h, err := NewECHONETLiteHandler(t.Context(), ECHONETLieHandlerOptions{TestMode: true})
+	require.NoError(t, err)
+	defer h.Close()
+	h.data.RegisterSensors([]byte{1})
+	h.data.UpdateSensors(1, 201, 33)
+	h.data.UpdateSensors(1, 202, 34)
+	for _, want := range [][]byte{{0, 201}, {33}, {0, 202}, {34}} {
+		select {
+		case change := <-h.PropertyChangeCh:
+			require.Equal(t, echonet_lite.EPCSensorMeasurement, change.Property.EPC)
+			require.Equal(t, want, []byte(change.Property.EDT))
+		default:
+			t.Fatal("missing measurement notification")
+		}
 	}
 }
