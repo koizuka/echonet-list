@@ -7,7 +7,7 @@ export function BatteryLevel({ level, label }: { level: number; label?: string }
   const Icon = low ? BatteryLow : Battery;
   const name = label ?? (ja ? '電池残量' : 'Battery');
   return (
-    <div title={name} className={`flex items-center justify-end gap-1 text-xs tabular-nums ${label ? 'pt-1' : 'ml-auto mb-1'} ${low ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
+    <div title={name} className={`ml-auto flex items-center justify-end gap-1 text-xs tabular-nums ${low ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
       <Icon aria-hidden="true" className="size-4" />
       <span className={label ? undefined : 'sr-only'}>{name}</span>
       <span>{level}%</span>

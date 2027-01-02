@@ -140,6 +140,7 @@ describe('DeviceCard', () => {
     }
     expect(screen.getByRole('meter', { name: '明るさレベル' })).toHaveAttribute('value', String(light));
     expect(!!screen.queryByText('残量低下')).toBe(battery <= 20);
+    expect(screen.getByText(battery + '%').closest('.border-t')).toHaveClass('py-2');
     const lightValue = screen.getByText(String(light));
     expect(lightValue.compareDocumentPosition(screen.getByText(battery + '%')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
@@ -174,6 +175,7 @@ describe('DeviceCard', () => {
         onToggleExpansion={vi.fn()} propertyDescriptions={descriptions} getDeviceClassCode={() => '0139'}
         onPropertyChange={mockOnPropertyChange} />);
       const water = screen.getByText(label);
+      expect(water.closest('.border-t')).toHaveClass('py-2');
       expect(water.closest('.border-t')).toContainElement(screen.getByText('タンク水量'));
       expect(water.parentElement?.querySelectorAll('svg rect')).toHaveLength(1 + bars); // Frame and fill bars
       expect(!!water.closest('.text-destructive')).toBe(level === 'empty');
@@ -256,12 +258,13 @@ describe('DeviceCard', () => {
         getDeviceClassCode={() => '0012'} onPropertyChange={mockOnPropertyChange} />);
       const temperature = screen.getByText('23.0℃');
       const footer = temperature.closest('.border-t');
-      expect(footer).toHaveClass('pt-2', 'mt-2');
+      expect(footer).toHaveClass('py-2');
+      expect(footer?.firstElementChild).toHaveClass('min-h-5', 'items-center', 'gap-x-3', 'flex-wrap');
       for (const reading of [temperature, screen.getByText('47%')]) {
         expect(footer).toContainElement(reading);
         expect(reading).toHaveClass('text-sm', 'font-medium');
         const row = reading.closest('[title]');
-        expect(row).toHaveClass('mr-3', 'mb-1');
+        expect(row).not.toHaveClass('mb-1');
         expect(row?.querySelector('svg')).toHaveClass('h-3', 'w-3');
       }
     });
