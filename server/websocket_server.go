@@ -347,8 +347,7 @@ func (ws *WebSocketServer) periodicUpdater() {
 						}
 					}()
 
-					// Use an empty FilterCriteria to target all devices
-					err := ws.handler.UpdateProperties(handler.FilterCriteria{}, shouldForce)
+					err := ws.handler.UpdatePeriodicProperties(shouldForce)
 					if err != nil {
 						// Log the error but don't stop the ticker
 						if shouldForce {

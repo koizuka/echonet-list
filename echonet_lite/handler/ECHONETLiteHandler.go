@@ -469,6 +469,15 @@ func (h *ECHONETLiteHandler) UpdateProperties(criteria FilterCriteria, force boo
 	return h.comm.UpdateProperties(criteria, force)
 }
 
+// UpdatePeriodicProperties refreshes all devices without competing with a
+// humidifier poll or command already in progress.
+func (h *ECHONETLiteHandler) UpdatePeriodicProperties(force bool) error {
+	if h.comm == nil {
+		return nil
+	}
+	return h.comm.updateProperties(FilterCriteria{}, force, true)
+}
+
 // ListDevices は、検出されたデバイスの一覧を表示する
 func (h *ECHONETLiteHandler) ListDevices(criteria FilterCriteria) []DeviceAndProperties {
 	return h.data.ListDevices(criteria)

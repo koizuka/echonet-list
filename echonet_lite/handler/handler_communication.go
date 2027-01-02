@@ -749,6 +749,10 @@ func (h *CommunicationHandler) setProperties(device IPAndEOJ, properties Propert
 // UpdateProperties は、フィルタリングされたデバイスのプロパティキャッシュを更新する
 // force が true の場合、最終更新時刻に関わらず強制的に更新する
 func (h *CommunicationHandler) UpdateProperties(criteria FilterCriteria, force bool) error {
+	return h.updateProperties(criteria, force, false)
+}
+
+func (h *CommunicationHandler) updateProperties(criteria FilterCriteria, force, periodic bool) error {
 	start := time.Now()
 
 	// フィルタリングを実行
@@ -783,6 +787,12 @@ func (h *CommunicationHandler) UpdateProperties(criteria FilterCriteria, force b
 			if force && device.EOJ.ClassCode() == echonet_lite.Humidifier_ClassCode {
 				if d, ok := h.dataAccessor.(*DataManagementHandler); ok {
 					if _, err := d.syncPower(h.ctx, device, nil); err != nil {
+						// A separate per-device poll runs every minute. Skip just this
+						// redundant read before it can mask a real failure in firstErr.
+						if periodic && err == errHumidifierBusy {
+							slog.Debug("Skipping busy humidifier during periodic refresh", "device", device)
+							continue
+						}
 						storeError(err)
 					}
 				}
