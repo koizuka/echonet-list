@@ -89,6 +89,7 @@ describe('DashboardCard', () => {
     const humidifier = createDevice({ cloudName: 'Mist', eoj: '0139:1' });
     humidifier.properties['81'] = { string: room };
     humidifier.properties.F0 = { string: 'humidity' };
+    humidifier.properties.C5 = { string: 'low' };
     const hub = createDevice({ eoj: '0012:1', isHub2: scenario !== 'meter', isOffline: scenario === 'offline',
       properties: { '81': { string: scenario === 'other' ? 'room2' : room }, E0: { number: 42 } } });
     const devices: Record<string, Device> = { hub };
@@ -98,7 +99,26 @@ describe('DashboardCard', () => {
       onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} />);
     expect(screen.queryByText('42%') !== null).toBe(scenario === 'same' || scenario === 'extraOffline');
     expect(screen.getByText('おまかせ')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /タンク水量/ })).toBeInTheDocument();
     expect(screen.getByRole('switch')).toBeInTheDocument();
+  });
+
+  it.each(['empty', 'low', 'medium', 'high'])('keeps the %s tank visible beside the power switch even when off', level => {
+    const device = createDevice({ cloudName: 'Mist', eoj: '0139:1' });
+    device.properties['80'] = { string: 'off' };
+    device.properties.C5 = { string: level };
+    const card = () => <TooltipProvider><DashboardCard device={device} devices={{}} aliases={{}}
+      onPropertyChange={mockOnPropertyChange} propertyDescriptions={mockPropertyDescriptions} /></TooltipProvider>;
+    const { rerender } = render(card());
+    const button = screen.getByRole('button', { name: new RegExp('Tank water level ' + level) });
+    const tank = button.querySelector('svg:last-child rect')?.parentElement;
+    expect(tank).toBeInTheDocument();
+    expect(tank?.classList.contains('text-destructive')).toBe(level === 'empty');
+    expect(screen.getByRole('switch')).not.toBeChecked();
+    device.isOffline = true;
+    rerender(card());
+    expect(screen.queryByRole('button', { name: /Tank water level/ })).toBeNull();
+    expect(tank).not.toBeInTheDocument();
   });
 
   it('keeps drying visible with the humidification switch off', () => {
